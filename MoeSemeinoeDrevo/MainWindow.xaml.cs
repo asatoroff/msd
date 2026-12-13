@@ -73,7 +73,7 @@ public partial class MainWindow : Window
         var dialog = new Window
         {
             Title = "Карточка родственника — " + person.FullName,
-            Width = 760, Height = 760, MinWidth = 620, MinHeight = 600,
+            Width = 780, Height = 860, MinWidth = 640, MinHeight = 650,
             Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Background = BrushFrom("#FFF3F0E7"), ResizeMode = ResizeMode.CanResize
         };
@@ -98,6 +98,13 @@ public partial class MainWindow : Window
         var childIds = existingRelations
             .Where(r => r.RelationType == "родитель" && r.PersonId == person.Id)
             .Select(r => r.RelatedPersonId).ToHashSet();
+        var siblingTypes = new HashSet<string>(StringComparer.Ordinal)
+            { "сиблинг", "брат/сестра", "брат", "сестра" };
+        var siblingIds = existingRelations
+            .Where(r => siblingTypes.Contains(r.RelationType) &&
+                (r.PersonId == person.Id || r.RelatedPersonId == person.Id))
+            .Select(r => r.PersonId == person.Id ? r.RelatedPersonId : r.PersonId)
+            .ToHashSet();
 
         ListBox CreateRelationPicker(HashSet<long> selectedIds)
         {
@@ -119,6 +126,7 @@ public partial class MainWindow : Window
         }
         var parentsPicker = CreateRelationPicker(parentIds);
         var childrenPicker = CreateRelationPicker(childIds);
+        var siblingsPicker = CreateRelationPicker(siblingIds);
 
         HashSet<long> SelectedIds(ListBox picker) => picker.Items
             .OfType<CheckBox>().Where(check => check.IsChecked == true)
@@ -133,7 +141,7 @@ public partial class MainWindow : Window
         var form = new Grid { Margin = new Thickness(18) };
         form.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         form.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        for (int i = 0; i < 9; i++) form.RowDefinitions.Add(new RowDefinition { Height = i >= 7 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+        for (int i = 0; i < 9; i++) form.RowDefinitions.Add(new RowDefinition { Height = i >= 6 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
         AddField(form, "ФИО", name, 0, 0);
         AddField(form, "Девичья фамилия", maiden, 0, 1);
         AddField(form, "Дата рождения", birth, 1, 0);
@@ -148,6 +156,7 @@ public partial class MainWindow : Window
         AddField(form, "Источник и достоверность сведений", evidence, 5, 0, 2);
         AddField(form, "Родители (отметьте всех известных)", parentsPicker, 6, 0, 2);
         AddField(form, "Дети (отметьте всех известных)", childrenPicker, 7, 0, 2);
+        AddField(form, "Братья и сёстры (отметьте всех известных)", siblingsPicker, 8, 0, 2);
         var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(18, 0, 18, 16) };
         var save = new Button { Content = "Сохранить карточку", Width = 175, Background = BrushFrom("#FF476B56"), Foreground = Brushes.White, IsDefault = true };
         var cancel = new Button { Content = "Отмена", Width = 100, Background = BrushFrom("#FF777777"), Foreground = Brushes.White, IsCancel = true };
@@ -171,6 +180,7 @@ public partial class MainWindow : Window
 
             var selectedParents = SelectedIds(parentsPicker);
             var selectedChildren = SelectedIds(childrenPicker);
+            var selectedSiblings = SelectedIds(siblingsPicker);
             var currentLinks = repo.GetRelationships()
                 .Where(r => r.RelationType == "родитель").ToList();
 
@@ -188,6 +198,18 @@ public partial class MainWindow : Window
             foreach (var childId in selectedChildren)
                 if (!currentLinks.Any(r => r.PersonId == person.Id && r.RelatedPersonId == childId))
                     repo.AddRelationshipManual(person.Id, childId, "родитель");
+
+            // Связь между братьями и сёстрами двусторонняя. Удаляем только
+            // sibling-связи текущего человека, не затрагивая родителей и супругов.
+            foreach (var link in repo.GetRelationships().Where(r =>
+                siblingTypes.Contains(r.RelationType) &&
+                (r.PersonId == person.Id || r.RelatedPersonId == person.Id)).ToList())
+                repo.DeleteRelationship(link.Id);
+            foreach (var siblingId in selectedSiblings)
+            {
+                repo.AddRelationshipManual(person.Id, siblingId, "сиблинг");
+                repo.AddRelationshipManual(siblingId, person.Id, "сиблинг");
+            }
 
             dialog.DialogResult = true;
         };
