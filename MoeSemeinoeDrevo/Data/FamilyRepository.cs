@@ -224,6 +224,44 @@ FROM People WHERE TreeId=$id ORDER BY FullName";
         return result;
     }
 
+    public List<Person> GetAllPeople()
+    {
+        using var c = new SqliteConnection(cs); c.Open();
+        using var q = c.CreateCommand();
+        q.CommandText = "SELECT Id,TreeId,FullName,BirthDate,BirthPlace,MaidenName,DeathDate,DeathPlace,Notes,Evidence FROM People ORDER BY TreeId,FullName";
+        using var r = q.ExecuteReader(); var result = new List<Person>();
+        while (r.Read())
+            result.Add(new()
+            {
+                Id = r.GetInt64(0), TreeId = r.GetInt64(1), FullName = r.GetString(2),
+                BirthDate = r.IsDBNull(3) ? null : r.GetString(3),
+                BirthPlace = r.IsDBNull(4) ? null : r.GetString(4),
+                MaidenName = r.IsDBNull(5) ? null : r.GetString(5),
+                DeathDate = r.IsDBNull(6) ? null : r.GetString(6),
+                DeathPlace = r.IsDBNull(7) ? null : r.GetString(7),
+                Notes = r.IsDBNull(8) ? null : r.GetString(8),
+                Evidence = r.IsDBNull(9) ? null : r.GetString(9)
+            });
+        return result;
+    }
+
+    public List<Relationship> GetRelationships()
+    {
+        using var c = new SqliteConnection(cs); c.Open();
+        using var q = c.CreateCommand();
+        q.CommandText = "SELECT Id,PersonId,RelatedPersonId,RelationType,Notes,Evidence FROM Relationships ORDER BY Id";
+        using var r = q.ExecuteReader(); var result = new List<Relationship>();
+        while (r.Read())
+            result.Add(new()
+            {
+                Id = r.GetInt64(0), PersonId = r.GetInt64(1), RelatedPersonId = r.GetInt64(2),
+                RelationType = r.GetString(3),
+                Notes = r.IsDBNull(4) ? null : r.GetString(4),
+                Evidence = r.IsDBNull(5) ? null : r.GetString(5)
+            });
+        return result;
+    }
+
     public void AddPerson(long treeId, string fullName)
     {
         using var c = new SqliteConnection(cs); c.Open();
