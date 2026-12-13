@@ -210,128 +210,42 @@ public partial class MainWindow : Window
 
     private void ShowCoat_Click(object s, RoutedEventArgs e)
     {
-        var gold = new SolidColorBrush(Color.FromRgb(220, 180, 78));
-        var blue = new SolidColorBrush(Color.FromRgb(17, 42, 73));
-        var red = new SolidColorBrush(Color.FromRgb(155, 49, 47));
-        var canvas = new Canvas { Width = 620, Height = 760, Background = new SolidColorBrush(Color.FromRgb(248, 246, 239)) };
-
-        AddLabel(canvas, "ГЕРБ РОДА СИНЮШКИНЫХ", 40, 18, 540, 28, 22, blue, true, TextAlignment.Center);
-
-        var crown = new Polygon
+        // Показываем оригинальную иллюстрацию из корня проекта без перерисовки.
+        var imagePath = System.IO.Path.Combine(AppContext.BaseDirectory, "Герб с воющим волком и горами.png");
+        if (!System.IO.File.Exists(imagePath))
         {
-            Points = new PointCollection { new(230,105), new(250,65), new(280,92), new(310,55), new(340,92), new(370,65), new(390,105) },
-            Fill = gold, Stroke = blue, StrokeThickness = 3
-        };
-        canvas.Children.Add(crown);
-        AddCircle(canvas, 273, 82, 9, red);
-        AddCircle(canvas, 303, 72, 9, red);
-        AddCircle(canvas, 333, 82, 9, red);
-
-        var shield = new System.Windows.Shapes.Path
-        {
-            Data = Geometry.Parse("M 130,120 L 490,120 L 465,390 Q 450,515 310,605 Q 170,515 155,390 Z"),
-            Fill = blue,
-            Stroke = gold,
-            StrokeThickness = 10
-        };
-        canvas.Children.Add(shield);
-
-        AddCircle(canvas, 360, 172, 26, gold);
-        for (int i = 0; i < 8; i++)
-        {
-            var angle = i * Math.PI / 4;
-            var ray = new Line
-            {
-                X1 = 360 + Math.Cos(angle) * 34,
-                Y1 = 172 + Math.Sin(angle) * 34,
-                X2 = 360 + Math.Cos(angle) * 47,
-                Y2 = 172 + Math.Sin(angle) * 47,
-                Stroke = gold,
-                StrokeThickness = 4
-            };
-            canvas.Children.Add(ray);
+            MessageBox.Show("Файл герба не найден: " + imagePath, "Герб рода Синюшкиных",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
         }
 
-        canvas.Children.Add(new Polygon
-        {
-            Points = new PointCollection { new(165,285), new(245,190), new(315,285) },
-            Fill = new SolidColorBrush(Color.FromRgb(190, 199, 201)),
-            Stroke = gold, StrokeThickness = 3
-        });
-        canvas.Children.Add(new Polygon
-        {
-            Points = new PointCollection { new(235,285), new(330,205), new(425,285) },
-            Fill = new SolidColorBrush(Color.FromRgb(130, 151, 166)),
-            Stroke = gold, StrokeThickness = 3
-        });
+        var bitmap = new System.Windows.Media.Imaging.BitmapImage();
+        bitmap.BeginInit();
+        bitmap.UriSource = new Uri(imagePath, UriKind.Absolute);
+        bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+        bitmap.EndInit();
+        bitmap.Freeze();
 
-        var wolf = new System.Windows.Shapes.Path
+        var image = new Image
         {
-            Data = Geometry.Parse("M 185,385 Q 205,340 255,350 L 280,320 L 305,347 Q 350,335 385,370 L 420,365 L 402,392 L 425,410 L 385,420 Q 350,460 295,438 L 260,455 L 235,430 L 195,425 Z"),
-            Fill = gold,
-            Stroke = new SolidColorBrush(Color.FromRgb(242, 216, 150)),
-            StrokeThickness = 3
+            Source = bitmap,
+            Stretch = System.Windows.Media.Stretch.Uniform,
+            SnapsToDevicePixels = true
         };
-        canvas.Children.Add(wolf);
-        AddCircle(canvas, 375, 384, 5, red);
-
-        // Forest silhouettes
-        foreach (var x in new[] { 185.0, 215.0, 405.0, 435.0 })
-        {
-            canvas.Children.Add(new Polygon
-            {
-                Points = new PointCollection { new(x,475), new(x+14,430), new(x+28,475) },
-                Fill = new SolidColorBrush(Color.FromRgb(43, 91, 76)),
-                Stroke = gold, StrokeThickness = 1.5
-            });
-            canvas.Children.Add(new Rectangle
-            {
-                Width = 7, Height = 17, Fill = gold,
-                Margin = new Thickness(0)
-            });
-            var trunk = new Rectangle { Width = 6, Height = 18, Fill = gold };
-            Canvas.SetLeft(trunk, x + 11);
-            Canvas.SetTop(trunk, 470);
-            canvas.Children.Add(trunk);
-        }
-
-        // Oak leaves framing the shield
-        for (int i = 0; i < 4; i++)
-        {
-            var leftLeaf = new Ellipse { Width = 18, Height = 10, Fill = gold, RenderTransform = new RotateTransform(-35) };
-            Canvas.SetLeft(leftLeaf, 112 + i * 8);
-            Canvas.SetTop(leftLeaf, 260 + i * 48);
-            canvas.Children.Add(leftLeaf);
-            var rightLeaf = new Ellipse { Width = 18, Height = 10, Fill = gold, RenderTransform = new RotateTransform(35) };
-            Canvas.SetLeft(rightLeaf, 490 - i * 8);
-            Canvas.SetTop(rightLeaf, 260 + i * 48);
-            canvas.Children.Add(rightLeaf);
-        }
-
-        AddLabel(canvas, "СИНЮШКИНЫ", 70, 620, 480, 34, 25, blue, true, TextAlignment.Center);
-        AddLabel(canvas, "Наш род — наша сила, наша история, наше будущее", 45, 657, 530, 28, 14, blue, false, TextAlignment.Center);
-
-        // Personal emblem, deliberately outside the family shield.
-        var axe1 = new Line { X1 = 278, Y1 = 710, X2 = 300, Y2 = 686, Stroke = red, StrokeThickness = 5, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
-        var axe2 = new Line { X1 = 322, Y1 = 710, X2 = 300, Y2 = 686, Stroke = red, StrokeThickness = 5, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
-        canvas.Children.Add(axe1);
-        canvas.Children.Add(axe2);
-        AddLabel(canvas, "Пожарные топоры — личный знак владельца, не символ рода", 40, 724, 540, 22, 10, blue, false, TextAlignment.Center);
-
         var window = new Window
         {
             Title = "Герб рода Синюшкиных",
-            Width = 680,
-            Height = 820,
-            MinWidth = 620,
-            MinHeight = 700,
+            Width = 900,
+            Height = 940,
+            MinWidth = 500,
+            MinHeight = 550,
             Owner = this,
-            Background = canvas.Background,
-            Content = new ScrollViewer
+            Background = new SolidColorBrush(Color.FromRgb(8, 19, 34)),
+            Content = new Viewbox
             {
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                Content = canvas
+                Stretch = System.Windows.Media.Stretch.Uniform,
+                Child = image,
+                Margin = new Thickness(18)
             }
         };
         window.ShowDialog();
