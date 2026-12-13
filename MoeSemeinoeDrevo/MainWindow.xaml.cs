@@ -494,7 +494,7 @@ public partial class MainWindow : Window
             zoomText.Text = $"{zoom:P0}";
         }
         var toolbar = new WrapPanel { Background = new SolidColorBrush(Color.FromRgb(236,224,201)), Margin = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
-        var searchBox = new TextBox { Width = 190, Height = 34, Margin = new Thickness(8,5), Padding = new Thickness(8,5), VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Поиск по ФИО, месту рождения и биографии" };
+        var searchBox = new TextBox { Width = 190, Height = 34, Margin = new Thickness(8,5,8,5), Padding = new Thickness(8,5,8,5), VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Поиск по ФИО, месту рождения и биографии" };
         searchBox.Text = "";
         var generationFilter = new ComboBox { Width = 170, Height = 34, Margin = new Thickness(5), VerticalContentAlignment = VerticalAlignment.Center };
         var generationLevels = generation.Values.Distinct().OrderBy(v => v).ToList();
@@ -662,7 +662,7 @@ public partial class MainWindow : Window
         panel.Children.Add(new TextBlock { Text = person.FullName, FontSize = 22, FontWeight = FontWeights.Bold, Foreground = BrushFrom("#FF476B56"), Margin = new Thickness(0,0,0,12) });
         foreach (var item in entries)
         {
-            var row = new Border { BorderBrush = BrushFrom("#FFB18B55"), BorderThickness = new Thickness(0,0,0,1), Padding = new Thickness(0,10), Child = new StackPanel() };
+            var row = new Border { BorderBrush = BrushFrom("#FFB18B55"), BorderThickness = new Thickness(0,0,0,1), Padding = new Thickness(0,10,0,10), Child = new StackPanel() };
             ((StackPanel)row.Child).Children.Add(new TextBlock { Text = item.Date + "  ·  " + item.Label, FontWeight = FontWeights.Bold, FontSize = 14 });
             ((StackPanel)row.Child).Children.Add(new TextBlock { Text = item.Detail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,5,0,0) });
             panel.Children.Add(row);
