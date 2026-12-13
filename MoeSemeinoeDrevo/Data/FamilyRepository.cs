@@ -48,6 +48,32 @@ CREATE TABLE IF NOT EXISTS PersonLayout(PersonId INTEGER PRIMARY KEY, X REAL NOT
             q.ExecuteNonQuery();
         }
         SeedGenealogy();
+        NormalizeUnverifiedPlaces();
+    }
+
+    private void NormalizeUnverifiedPlaces()
+    {
+        // Ранее в начальные данные попали неподтверждённые места рождения.
+        // Убираем их и сохраняем семейные ориентиры только как примечания.
+        using var c = new SqliteConnection(cs);
+        c.Open();
+        using var q = c.CreateCommand();
+        q.CommandText = @"UPDATE People
+SET BirthPlace = NULL,
+    Notes = CASE
+        WHEN ImportKey = 'sinyushkin-alexander-vladimirovich'
+            THEN 'Семья связана с Коргашино; точное место рождения не установлено. В более раннем сообщении год рождения назывался как 1960-е; позднее уточнён 1959 год.'
+        WHEN ImportKey = 'popov-viktor-sergeevich'
+            THEN 'Отец Светланы Викторовны. Супруг Татьяны Андреевны Родичевой. Место рождения пока не установлено.'
+        ELSE Notes END,
+    Evidence = CASE
+        WHEN ImportKey = 'sinyushkin-alexander-vladimirovich'
+            THEN 'Позднее уточнение пользователя; связь семьи с Коргашино не подтверждает место рождения.'
+        WHEN ImportKey = 'popov-viktor-sergeevich'
+            THEN 'Семейные сведения пользователя; место рождения документально не подтверждено.'
+        ELSE Evidence END
+WHERE ImportKey IN ('sinyushkin-alexander-vladimirovich','popov-viktor-sergeevich')";
+        q.ExecuteNonQuery();
     }
 
     private static void EnsureColumn(SqliteConnection c, string table, string column, string type)
@@ -131,7 +157,7 @@ WHERE NOT EXISTS(SELECT 1 FROM Relationships WHERE PersonId=$p AND RelatedPerson
         var elena = AddImportedPerson("sinyushkina-elena-pavlovna", "Синюшкины", "Елена Павловна Синюшкина",
             notes: "Жена Владимира Ильича. Фамилия до брака и даты неизвестны.", evidence: "Семейное сообщение пользователя.");
         var alexander = AddImportedPerson("sinyushkin-alexander-vladimirovich", "Синюшкины", "Синюшкин Александр Владимирович",
-            "1959", "деревня Коргашино", notes: "В более раннем сообщении год рождения назывался как 1960-е; позднее уточнён 1959 год.", evidence: "Позднее уточнение пользователя; место рождения сообщено в семейном рассказе.");
+            "1959", notes: "Семья связана с Коргашино; точное место рождения не установлено. В более раннем сообщении год рождения назывался как 1960-е; позднее уточнён 1959 год.", evidence: "Позднее уточнение пользователя; связь семьи с Коргашино не подтверждает место рождения.");
         var yuri = AddImportedPerson("sinyushkin-yuri", "Синюшкины", "Юрий Синюшкин",
             notes: "Брат Владимира Ильича. По семейному рассказу сидел в тюрьме; даты, место и обстоятельства неизвестны.", evidence: "Семейное сообщение пользователя; детали не подтверждены.");
         var svetlana = AddImportedPerson("sinyushkina-svetlana-viktorovna", "Синюшкины", "Синюшкина Светлана Викторовна",
@@ -140,9 +166,9 @@ WHERE NOT EXISTS(SELECT 1 FROM Relationships WHERE PersonId=$p AND RelatedPerson
             evidence: "Семейные сведения пользователя.");
 
         var viktor = AddImportedPerson("popov-viktor-sergeevich", "Поповы", "Попов Виктор Сергеевич",
-            "1937", "село Липяги, Рязанская область",
-            notes: "Отец Светланы Викторовны. Супруг Татьяны Андреевны Родичевой.",
-            evidence: "Семейные сведения пользователя; место рождения уточнено как село Липяги.");
+            "1937",
+            notes: "Отец Светланы Викторовны. Супруг Татьяны Андреевны Родичевой. Место рождения пока не установлено.",
+            evidence: "Семейные сведения пользователя; место рождения документально не подтверждено.");
         var sergey = AddImportedPerson("popov-sergey-vasilievich", "Поповы", "Попов Сергей Васильевич",
             notes: "Служил в авиационном полку во время Великой Отечественной войны; был ранен и потерял ногу. По семейному рассказу ушёл из семьи, жил со второй женой в деревне Боровки и там умер. Даты службы, ранения, смерти и сведения о части неизвестны.",
             evidence: "Семейный рассказ пользователя; документально не проверено.");
