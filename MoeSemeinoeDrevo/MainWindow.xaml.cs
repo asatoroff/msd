@@ -323,6 +323,7 @@ public partial class MainWindow : Window
         RefreshLines();
 
         Window? treeWindow = null;
+        var cardsById = new Dictionary<long, Border>();
         foreach (var person in people)
         {
             var p = pos[person.Id];
@@ -351,6 +352,7 @@ public partial class MainWindow : Window
             var branchName = treeNames.GetValueOrDefault(person.TreeId, "Семейная ветвь");
             var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = {
                 new TextBlock { Text="ВЕТВЬ · " + branchName.ToUpperInvariant(), FontSize=8, FontWeight=FontWeights.Bold, Foreground=new SolidColorBrush(Color.FromRgb(145,105,53)), TextTrimming=TextTrimming.CharacterEllipsis },
+                new TextBlock { Text=(string.IsNullOrWhiteSpace(person.DeathDate) ? "🌱 Жив" : "🕯 Память") + (person.BirthDate == null ? "" : "  ·  " + person.BirthDate), FontSize=9, Foreground=new SolidColorBrush(Color.FromRgb(92,117,67)), Margin=new Thickness(0,2,0,1) },
                 new TextBlock { Text=person.FullName, FontSize=13, FontWeight=FontWeights.Bold, Foreground=new SolidColorBrush(Color.FromRgb(76,48,24)), TextWrapping=TextWrapping.Wrap },
                 new TextBlock { Text=dates, FontSize=9, Margin=new Thickness(0,4,0,0), Foreground=Brushes.DimGray, TextWrapping=TextWrapping.Wrap },
                 new TextBlock { Text=person.MaidenName == null ? "" : "Урождённая: "+person.MaidenName, FontSize=9, FontStyle=FontStyles.Italic }
@@ -369,6 +371,7 @@ public partial class MainWindow : Window
                 ToolTip = string.IsNullOrWhiteSpace(person.Notes) ? person.FullName : person.Notes
             };
             Canvas.SetLeft(card,p.X); Canvas.SetTop(card,p.Y); canvas.Children.Add(card);
+            cardsById[person.Id] = card;
 
             var menu = new ContextMenu();
             var editCard = new MenuItem { Header = "✎ Изменить карточку…" };
@@ -379,6 +382,9 @@ public partial class MainWindow : Window
                 ShowTree_Click(this, new RoutedEventArgs());
             };
             menu.Items.Add(editCard);
+            var timelineItem = new MenuItem { Header = "⌛ Хронология жизни…" };
+            timelineItem.Click += (_, __) => ShowPersonTimeline(person);
+            menu.Items.Add(timelineItem);
             menu.Items.Add(new Separator());
             var addParent = new MenuItem { Header = "Добавить родителя…" };
             addParent.Click += (_, __) =>
@@ -487,7 +493,47 @@ public partial class MainWindow : Window
             zoomSlider.Value = zoom;
             zoomText.Text = $"{zoom:P0}";
         }
-        var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Background = new SolidColorBrush(Color.FromRgb(236,224,201)), Margin = new Thickness(0), };
+        var toolbar = new WrapPanel { Background = new SolidColorBrush(Color.FromRgb(236,224,201)), Margin = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
+        var searchBox = new TextBox { Width = 190, Height = 34, Margin = new Thickness(8,5), Padding = new Thickness(8,5), VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Поиск по ФИО, месту рождения и биографии" };
+        searchBox.Text = "";
+        var generationFilter = new ComboBox { Width = 170, Height = 34, Margin = new Thickness(5), VerticalContentAlignment = VerticalAlignment.Center };
+        generationFilter.Items.Add("Все поколения");
+        foreach (var levelNumber in generation.Values.Distinct().OrderBy(v => v)) generationFilter.Items.Add($"Поколение {levelNumber + 1}");
+        generationFilter.SelectedIndex = 0;
+        var darkTree = false;
+        var themeButton = new Button { Content = "🌙 Ночной режим", Margin = new Thickness(5), Padding = new Thickness(10,5,10,5) };
+        themeButton.Click += (_,__) =>
+        {
+            darkTree = !darkTree;
+            canvas.Background = BrushFrom(darkTree ? "#FF202832" : "#FFF8EFDA");
+            toolbar.Background = BrushFrom(darkTree ? "#FF303A46" : "#FFECE0C9");
+            foreach (var cardItem in cardsById.Values)
+            {
+                cardItem.Background = BrushFrom(darkTree ? "#FF344253" : "#FFF6F1E2");
+                cardItem.BorderBrush = BrushFrom(darkTree ? "#FFD6B16F" : "#FFAE8442");
+                if (cardItem.Child is Grid cardGrid)
+                    foreach (var tb in FindTextBlocks(cardGrid)) tb.Foreground = BrushFrom(darkTree ? "#FFF4F0E6" : "#FF4C3018");
+            }
+        };
+        searchBox.TextChanged += (_,__) =>
+        {
+            var query = searchBox.Text.Trim();
+            foreach (var person in people)
+            {
+                var haystack = string.Join(" ", person.FullName, person.BirthPlace, person.DeathPlace, person.Notes, person.MaidenName);
+                var match = query.Length == 0 || haystack.Contains(query, StringComparison.CurrentCultureIgnoreCase);
+                cardsById[person.Id].BorderThickness = match && query.Length > 0 ? new Thickness(4) : new Thickness(2);
+                cardsById[person.Id].BorderBrush = match && query.Length > 0 ? BrushFrom("#FFFFB52E") : BrushFrom(darkTree ? "#FFD6B16F" : "#FFAE8442");
+                cardsById[person.Id].Opacity = match ? 1 : 0.24;
+            }
+        };
+        generationFilter.SelectionChanged += (_,__) =>
+        {
+            if (generationFilter.SelectedIndex < 0) return;
+            var selectedLevel = generationFilter.SelectedIndex - 1;
+            foreach (var person in people)
+                cardsById[person.Id].Opacity = (selectedLevel < 0 || generation[person.Id] == selectedLevel) ? 1 : 0.16;
+        };
         var minus = new Button { Content = "−", FontSize = 18, Width = 38, Margin = new Thickness(8,5,3,5), ToolTip = "Уменьшить масштаб" };
         var plus = new Button { Content = "+", FontSize = 18, Width = 38, Margin = new Thickness(3,5,8,5), ToolTip = "Увеличить масштаб" };
         var reset = new Button { Content = "Сбросить", Margin = new Thickness(8,5,3,5), Padding = new Thickness(10,3,10,3), ToolTip = "Масштаб 100%" };
@@ -495,6 +541,11 @@ public partial class MainWindow : Window
         plus.Click += (_,__) => SetZoom(zoom * 1.2);
         reset.Click += (_,__) => SetZoom(1.0);
         zoomSlider.ValueChanged += (_,__) => { if (Math.Abs(zoomSlider.Value - zoom) > 0.001) SetZoom(zoomSlider.Value); };
+        toolbar.Children.Add(new TextBlock { Text = "⌕ Поиск", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8,0,0,0), FontWeight = FontWeights.SemiBold });
+        toolbar.Children.Add(searchBox);
+        toolbar.Children.Add(new TextBlock { Text = "Фильтр:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8,0,0,0) });
+        toolbar.Children.Add(generationFilter);
+        toolbar.Children.Add(themeButton);
         toolbar.Children.Add(minus);
         toolbar.Children.Add(plus);
         toolbar.Children.Add(reset);
@@ -540,16 +591,74 @@ public partial class MainWindow : Window
                 e.Handled = true;
             }
         };
+        // Мини-карта даёт обзор всей схемы и показывает текущее окно просмотра.
+        var miniMap = new Grid { Width = 190, Height = 120, Margin = new Thickness(10), ClipToBounds = true };
+        miniMap.Children.Add(new Rectangle { Fill = new VisualBrush(canvas) { Stretch = Stretch.Fill } });
+        var miniViewport = new Rectangle { Stroke = BrushFrom("#FFE06A36"), StrokeThickness = 2, Fill = new SolidColorBrush(Color.FromArgb(35,224,106,54)), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        miniMap.Children.Add(miniViewport);
+        void UpdateMiniMap()
+        {
+            var sx = miniMap.Width / Math.Max(1, canvas.Width);
+            var sy = miniMap.Height / Math.Max(1, canvas.Height);
+            miniViewport.Width = Math.Max(8, scroller.ViewportWidth * sx);
+            miniViewport.Height = Math.Max(8, scroller.ViewportHeight * sy);
+            miniViewport.Margin = new Thickness(scroller.HorizontalOffset * sx, scroller.VerticalOffset * sy, 0, 0);
+        }
+        scroller.ScrollChanged += (_,__) => UpdateMiniMap();
+        scroller.SizeChanged += (_,__) => UpdateMiniMap();
+        var mapPanel = new Border { Background = BrushFrom("#CCFFFFFF"), BorderBrush = BrushFrom("#FFB18B55"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12), Child = miniMap, ToolTip = "Мини-карта всего семейного древа" };
+        var canvasHost = new Grid();
+        canvasHost.Children.Add(scroller);
+        canvasHost.Children.Add(mapPanel);
         var layout = new DockPanel();
         DockPanel.SetDock(toolbar, Dock.Top);
         layout.Children.Add(toolbar);
-        layout.Children.Add(scroller);
+        layout.Children.Add(canvasHost);
         treeWindow = new Window {
-            Title="Семейное древо — масштабирование: Ctrl + колесо мыши или кнопки", Width=1250, Height=820, MinWidth=800, MinHeight=600,
+            Title="Семейное древо — поиск, поколения, мини-карта и масштабирование", Width=1320, Height=860, MinWidth=820, MinHeight=580,
             Owner=this, Background=new SolidColorBrush(Color.FromRgb(248,239,218)),
             Content=layout
         };
+        treeWindow.Loaded += (_,__) => UpdateMiniMap();
         treeWindow.ShowDialog();
+    }
+
+    private static IEnumerable<TextBlock> FindTextBlocks(DependencyObject parent)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is TextBlock text) yield return text;
+            foreach (var nested in FindTextBlocks(child)) yield return nested;
+        }
+    }
+
+    private void ShowPersonTimeline(Person person)
+    {
+        var entries = new List<(string Date, string Label, string Detail)>();
+        if (!string.IsNullOrWhiteSpace(person.BirthDate))
+            entries.Add((person.BirthDate!, "🌱 Рождение", person.BirthPlace ?? "Место не указано"));
+        if (!string.IsNullOrWhiteSpace(person.Notes))
+            entries.Add(("Воспоминания", "📜 Биография", person.Notes!));
+        if (!string.IsNullOrWhiteSpace(person.DeathDate))
+            entries.Add((person.DeathDate!, "🕯 Память", person.DeathPlace ?? "Место не указано"));
+        if (entries.Count == 0)
+        {
+            MessageBox.Show("В карточке пока нет дат или биографических сведений для хронологии.", "Хронология жизни",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var panel = new StackPanel { Margin = new Thickness(22) };
+        panel.Children.Add(new TextBlock { Text = person.FullName, FontSize = 22, FontWeight = FontWeights.Bold, Foreground = BrushFrom("#FF476B56"), Margin = new Thickness(0,0,0,12) });
+        foreach (var item in entries)
+        {
+            var row = new Border { BorderBrush = BrushFrom("#FFB18B55"), BorderThickness = new Thickness(0,0,0,1), Padding = new Thickness(0,10), Child = new StackPanel() };
+            ((StackPanel)row.Child).Children.Add(new TextBlock { Text = item.Date + "  ·  " + item.Label, FontWeight = FontWeights.Bold, FontSize = 14 });
+            ((StackPanel)row.Child).Children.Add(new TextBlock { Text = item.Detail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,5,0,0) });
+            panel.Children.Add(row);
+        }
+        var window = new Window { Title = "Хронология жизни — " + person.FullName, Width = 560, Height = 520, MinWidth = 420, Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = BrushFrom("#FFF7F3E9"), Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } };
+        window.ShowDialog();
     }
 
     private Person? ChoosePerson(List<Person> people, string title)
