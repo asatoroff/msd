@@ -95,7 +95,7 @@
                         <TextBlock Text="🌳" FontSize="30" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="МОЁ СЕМЕЙНОЕ ДРЕВО" FontSize="21" FontWeight="Bold" Foreground="White" CharacterSpacing="1.1"/>
+                        <TextBlock Text="МОЁ СЕМЕЙНОЕ ДРЕВО" FontSize="21" FontWeight="Bold" Foreground="White"/>
                         <TextBlock Text="Семейный альбом · память поколений" FontSize="12" Foreground="#FFE7EDE5" Margin="1,4,0,0"/>
                     </StackPanel>
                 </StackPanel>
@@ -121,7 +121,7 @@
             <Border Grid.Column="0" Background="{DynamicResource PanelBrush}" CornerRadius="16" Padding="15" Margin="0,0,16,0">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top" Margin="3,2,3,14">
-                        <TextBlock Text="ВАШ АРХИВ" FontSize="11" FontWeight="Bold" Foreground="#FF9B8055" CharacterSpacing="1.2"/>
+                        <TextBlock Text="ВАШ АРХИВ" FontSize="11" FontWeight="Bold" Foreground="#FF9B8055"/>
                         <TextBlock Text="Семейные ветви" FontSize="19" FontWeight="SemiBold" Margin="0,5,0,2"/>
                         <TextBlock Text="Выберите дерево, чтобы открыть его историю." FontSize="11" Foreground="{DynamicResource MutedText}" TextWrapping="Wrap"/>
                         <Button Content="＋ Создать семейное дерево" Click="AddTree_Click" Background="#FFE8EFE7" Foreground="#FF355642" HorizontalContentAlignment="Center" Margin="0,12,0,5"/>
@@ -130,7 +130,7 @@
                              SelectionChanged="TreesList_SelectionChanged" FontSize="14" Padding="0"/>
                     <Border DockPanel.Dock="Bottom" Background="#FFF5F3EC" CornerRadius="11" Padding="12" Margin="0,14,0,0">
                         <StackPanel>
-                            <TextBlock Text="ПОДСКАЗКА" FontWeight="Bold" FontSize="10" Foreground="#FF9B8055" CharacterSpacing="1"/>
+                            <TextBlock Text="ПОДСКАЗКА" FontWeight="Bold" FontSize="10" Foreground="#FF9B8055"/>
                             <TextBlock Text="Дважды щёлкните по человеку, чтобы открыть подробную карточку. Связи поколений можно редактировать прямо в ней."
                                        TextWrapping="Wrap" FontSize="11" Foreground="#FF667168" Margin="0,6,0,0"/>
                         </StackPanel>
@@ -143,7 +143,7 @@
                 <Border Background="{DynamicResource PanelBrush}" CornerRadius="14" Padding="18" Margin="0,0,0,13">
                     <DockPanel>
                         <StackPanel>
-                            <TextBlock Text="СЕМЕЙНЫЙ АЛЬБОМ" FontSize="10" FontWeight="Bold" Foreground="#FF9B8055" CharacterSpacing="1.3"/>
+                            <TextBlock Text="СЕМЕЙНЫЙ АЛЬБОМ" FontSize="10" FontWeight="Bold" Foreground="#FF9B8055"/>
                             <TextBlock x:Name="SelectedTreeTitle" FontSize="25" FontWeight="Bold" Margin="0,4,0,0"/>
                             <TextBlock Text="Люди, даты, места и воспоминания вашей семьи" FontSize="12" Foreground="{DynamicResource MutedText}" Margin="0,3,0,0"/>
                         </StackPanel>
@@ -155,9 +155,13 @@
 
                 <Border Grid.Row="1" Background="{DynamicResource PanelBrush}" CornerRadius="14" Padding="12">
                     <DockPanel>
-                        <Border DockPanel.Dock="Top" Background="#FFF7F7F2" CornerRadius="8" Padding="10" Margin="0,0,0,9">
-                            <TextBlock Text="Реестр родственников  ·  Выберите запись для редактирования или откройте её двойным щелчком"
-                                       FontSize="11" Foreground="#FF68756B"/>
+                        <Border DockPanel.Dock="Top" Background="#FFF7F7F2" CornerRadius="8" Padding="8" Margin="0,0,0,9">
+                            <DockPanel LastChildFill="True">
+                                <Button DockPanel.Dock="Right" Content="⇩ Экспорт GEDCOM" Click="ExportGedcom_Click" Background="#FF9B8055" Margin="6,0,0,0"/>
+                                <TextBox x:Name="MainSearchBox" Height="34" Padding="9,6" VerticalContentAlignment="Center"
+                                         ToolTip="Поиск по ФИО, фамилии, датам, местам и биографии"
+                                         TextChanged="MainSearch_TextChanged"/>
+                            </DockPanel>
                         </Border>
                         <DataGrid x:Name="PeopleGrid" AutoGenerateColumns="False" CanUserAddRows="False"
                                   SelectionMode="Single" SelectionUnit="FullRow" MouseDoubleClick="PeopleGrid_MouseDoubleClick">
