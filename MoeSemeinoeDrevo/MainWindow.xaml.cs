@@ -217,7 +217,7 @@ public partial class MainWindow : Window
                 var chosen = ChoosePerson(people.Where(x => x.Id != person.Id).ToList(), "Выбери ребёнка");
                 if (chosen == null) return;
                 repo.AddRelationshipManual(person.Id, chosen.Id, "родитель");
-                window.Close();
+                treeWindow?.Close();
                 ShowTree_Click(this, new RoutedEventArgs());
             };
             var addSpouse = new MenuItem { Header = "Добавить супруга / супругу…" };
@@ -226,7 +226,7 @@ public partial class MainWindow : Window
                 var chosen = ChoosePerson(people.Where(x => x.Id != person.Id).ToList(), "Выбери супруга / супругу");
                 if (chosen == null) return;
                 repo.AddRelationshipManual(person.Id, chosen.Id, "супруги");
-                window.Close();
+                treeWindow?.Close();
                 ShowTree_Click(this, new RoutedEventArgs());
             };
             var deleteLink = new MenuItem { Header = "Удалить связь…" };
@@ -244,7 +244,7 @@ public partial class MainWindow : Window
                     var reverse = links.FirstOrDefault(x => x.PersonId == selectedLink.RelatedPersonId && x.RelatedPersonId == selectedLink.PersonId && x.RelationType == "супруги");
                     if (reverse != null) repo.DeleteRelationship(reverse.Id);
                 }
-                window.Close();
+                treeWindow?.Close();
                 ShowTree_Click(this, new RoutedEventArgs());
             };
             menu.Items.Add(addParent);
@@ -312,7 +312,7 @@ public partial class MainWindow : Window
         var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Background = new SolidColorBrush(Color.FromRgb(236,224,201)), Margin = new Thickness(0), };
         var minus = new Button { Content = "−", FontSize = 18, Width = 38, Margin = new Thickness(8,5,3,5), ToolTip = "Уменьшить масштаб" };
         var plus = new Button { Content = "+", FontSize = 18, Width = 38, Margin = new Thickness(3,5,8,5), ToolTip = "Увеличить масштаб" };
-        var reset = new Button { Content = "Сбросить", Margin = new Thickness(8,5,3,5), Padding = new Thickness(10,3), ToolTip = "Масштаб 100%" };
+        var reset = new Button { Content = "Сбросить", Margin = new Thickness(8,5,3,5), Padding = new Thickness(10,3,10,3), ToolTip = "Масштаб 100%" };
         minus.Click += (_,__) => SetZoom(zoom / 1.2);
         plus.Click += (_,__) => SetZoom(zoom * 1.2);
         reset.Click += (_,__) => SetZoom(1.0);
