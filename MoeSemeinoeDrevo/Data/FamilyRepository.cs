@@ -243,7 +243,8 @@ FROM People WHERE TreeId=$id ORDER BY FullName";
                 DeathDate = r.IsDBNull(6) ? null : r.GetString(6),
                 DeathPlace = r.IsDBNull(7) ? null : r.GetString(7),
                 Notes = r.IsDBNull(8) ? null : r.GetString(8),
-                Evidence = r.IsDBNull(9) ? null : r.GetString(9)
+                Evidence = r.IsDBNull(9) ? null : r.GetString(9),
+                PhotoPath = r.IsDBNull(10) ? null : r.GetString(10)
             });
         return result;
     }
