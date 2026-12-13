@@ -259,6 +259,37 @@ public partial class MainWindow : Window
         var note = new TextBlock { Text = "Поколения и линии родства построены по записям SQLite. Отдельно стоящие карточки пока не имеют подтверждённой связи.", FontSize = 12, Foreground = Brushes.SaddleBrown };
         Canvas.SetLeft(note,left); Canvas.SetTop(note,68); canvas.Children.Add(note);
 
+        // Цветные полосы поколений и подписи ветвей помогают читать большую родословную.
+        var generationPalette = new[]
+        {
+            Color.FromArgb(48, 103, 137, 104), Color.FromArgb(42, 190, 151, 91),
+            Color.FromArgb(42, 104, 133, 165), Color.FromArgb(42, 159, 112, 139)
+        };
+        foreach (var level in ordered.SelectMany(row => row).GroupBy(person => generation[person.Id]).OrderBy(group => group.Key))
+        {
+            var topY = level.Min(person => pos[person.Id].Y) - 24;
+            var bottomY = level.Max(person => pos[person.Id].Y) + ch + 14;
+            var band = new Border
+            {
+                Width = Math.Max(700, width - 70), Height = bottomY - topY,
+                CornerRadius = new CornerRadius(18),
+                Background = new SolidColorBrush(generationPalette[level.Key % generationPalette.Length]),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(90, 112, 94, 65)),
+                BorderThickness = new Thickness(1), IsHitTestVisible = false,
+                Child = new TextBlock
+                {
+                    Text = $"ПОКОЛЕНИЕ {level.Key + 1}",
+                    FontSize = 11, FontWeight = FontWeights.Bold,
+                    Foreground = new SolidColorBrush(Color.FromRgb(83, 76, 58)),
+                    Margin = new Thickness(14, 5, 0, 0), VerticalAlignment = VerticalAlignment.Top
+                }
+            };
+            Canvas.SetLeft(band, 35); Canvas.SetTop(band, topY);
+            Canvas.SetZIndex(band, -5);
+            canvas.Children.Insert(0, band);
+        }
+        var treeNames = repo.GetTrees().ToDictionary(tree => tree.Id, tree => tree.Name);
+
         // Линии связей обновляются при перетаскивании карточек.
         var parentLines = new List<(Relationship Rel, Polyline Shape)>();
         var spouseLines = new List<(Relationship Rel, Line Shape)>();
@@ -317,7 +348,9 @@ public partial class MainWindow : Window
                 }
                 catch { }
             }
+            var branchName = treeNames.GetValueOrDefault(person.TreeId, "Семейная ветвь");
             var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = {
+                new TextBlock { Text="ВЕТВЬ · " + branchName.ToUpperInvariant(), FontSize=8, FontWeight=FontWeights.Bold, Foreground=new SolidColorBrush(Color.FromRgb(145,105,53)), TextTrimming=TextTrimming.CharacterEllipsis },
                 new TextBlock { Text=person.FullName, FontSize=13, FontWeight=FontWeights.Bold, Foreground=new SolidColorBrush(Color.FromRgb(76,48,24)), TextWrapping=TextWrapping.Wrap },
                 new TextBlock { Text=dates, FontSize=9, Margin=new Thickness(0,4,0,0), Foreground=Brushes.DimGray, TextWrapping=TextWrapping.Wrap },
                 new TextBlock { Text=person.MaidenName == null ? "" : "Урождённая: "+person.MaidenName, FontSize=9, FontStyle=FontStyles.Italic }
