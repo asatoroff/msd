@@ -65,145 +65,123 @@ public partial class MainWindow : Window
     private void ShowTree_Click(object s, RoutedEventArgs e)
     {
         var people = repo.GetAllPeople();
-        var relationships = repo.GetRelationships();
-        var trees = repo.GetTrees();
-        if (people.Count == 0)
+        var rels = repo.GetRelationships();
+        if (people.Count == 0) { MessageBox.Show("В базе пока нет родственников."); return; }
+
+        const double cw = 230, ch = 112, gapX = 42, gapY = 145, left = 80, top = 125;
+        var byId = people.ToDictionary(p => p.Id);
+        var parentLinks = rels.Where(r => r.RelationType == "родитель" && byId.ContainsKey(r.PersonId) && byId.ContainsKey(r.RelatedPersonId)).ToList();
+        var spouseLinks = rels.Where(r => r.RelationType == "супруги" && byId.ContainsKey(r.PersonId) && byId.ContainsKey(r.RelatedPersonId)).ToList();
+        var children = people.ToDictionary(p => p.Id, p => parentLinks.Where(r => r.PersonId == p.Id).Select(r => r.RelatedPersonId).Distinct().ToList());
+        var parentIds = people.ToDictionary(p => p.Id, p => parentLinks.Where(r => r.RelatedPersonId == p.Id).Select(r => r.PersonId).Distinct().ToList());
+
+        // Уровень поколения рассчитывается по цепочкам «родитель -> ребёнок».
+        var generation = people.ToDictionary(p => p.Id, p => 0);
+        var queue = new Queue<long>(people.Where(p => parentIds[p.Id].Count == 0).Select(p => p.Id));
+        var visited = new HashSet<long>();
+        while (queue.Count > 0)
         {
-            MessageBox.Show("В базе пока нет родственников.", "Семейное древо");
-            return;
+            var id = queue.Dequeue();
+            if (!visited.Add(id)) continue;
+            foreach (var child in children[id])
+            {
+                generation[child] = Math.Max(generation[child], generation[id] + 1);
+                queue.Enqueue(child);
+            }
         }
-
-        const double columnWidth = 330;
-        const double cardWidth = 285;
-        const double cardHeight = 126;
-        const double rowGap = 24;
-        const double top = 92;
-
-        var groups = people.GroupBy(p => p.TreeId).OrderBy(g => g.Key).ToList();
-        var maxRows = groups.Max(g => g.Count());
-        var canvas = new Canvas
+        // Отдельные и пока не связанные ветви остаются видимыми, но не получают выдуманного родства.
+        foreach (var p in people.Where(p => !visited.Contains(p.Id)))
         {
-            Width = Math.Max(360, groups.Count * columnWidth),
-            Height = top + maxRows * (cardHeight + rowGap) + 40,
-            Background = new SolidColorBrush(Color.FromRgb(245, 242, 233))
-        };
-        var centers = new Dictionary<long, Point>();
-
-        for (int col = 0; col < groups.Count; col++)
-        {
-            var group = groups[col].ToList();
-            var treeName = trees.FirstOrDefault(t => t.Id == group[0].TreeId)?.Name ?? "Ветвь рода";
-            var heading = new TextBlock
+            if (!visited.Add(p.Id)) continue;
+            generation[p.Id] = 0;
+            queue.Enqueue(p.Id);
+            while (queue.Count > 0)
             {
-                Text = treeName,
-                FontSize = 19,
-                FontWeight = FontWeights.Bold,
-                Foreground = new SolidColorBrush(Color.FromRgb(25, 48, 76))
-            };
-            Canvas.SetLeft(heading, col * columnWidth + 12);
-            Canvas.SetTop(heading, 28);
-            canvas.Children.Add(heading);
-
-            for (int row = 0; row < group.Count; row++)
-            {
-                var person = group[row];
-                var x = col * columnWidth + 12;
-                var y = top + row * (cardHeight + rowGap);
-                centers[person.Id] = new Point(x + cardWidth / 2, y + cardHeight / 2);
+                var id = queue.Dequeue();
+                foreach (var child in children[id])
+                    if (visited.Add(child)) { generation[child] = generation[id] + 1; queue.Enqueue(child); }
             }
         }
 
-        foreach (var rel in relationships)
+        var spouse = new Dictionary<long,long>();
+        foreach (var r in spouseLinks) { spouse.TryAdd(r.PersonId,r.RelatedPersonId); spouse.TryAdd(r.RelatedPersonId,r.PersonId); }
+        var levels = people.GroupBy(p => generation[p.Id]).OrderBy(g => g.Key).ToList();
+        var ordered = new List<List<Person>>();
+        foreach (var level in levels)
         {
-            if (!centers.TryGetValue(rel.PersonId, out var a) || !centers.TryGetValue(rel.RelatedPersonId, out var b)) continue;
-            var line = new Line
+            var rest = level.OrderBy(p => p.BirthDate ?? "9999").ThenBy(p => p.FullName).ToDictionary(p => p.Id);
+            var row = new List<Person>();
+            while (rest.Count > 0)
             {
-                X1 = a.X, Y1 = a.Y, X2 = b.X, Y2 = b.Y,
-                Stroke = rel.RelationType == "родитель"
-                    ? new SolidColorBrush(Color.FromRgb(54, 112, 88))
-                    : rel.RelationType == "супруги"
-                        ? new SolidColorBrush(Color.FromRgb(166, 78, 65))
-                        : new SolidColorBrush(Color.FromRgb(92, 112, 142)),
-                StrokeThickness = 2.5,
-                Opacity = 0.75
-            };
+                var p = rest.Values.First(); row.Add(p); rest.Remove(p.Id);
+                if (spouse.TryGetValue(p.Id, out var mate) && rest.TryGetValue(mate, out var partner)) { row.Add(partner); rest.Remove(mate); }
+            }
+            ordered.Add(row);
+        }
+
+        var pos = new Dictionary<long,Point>();
+        double width = 1100;
+        for (int y = 0; y < ordered.Count; y++)
+        {
+            width = Math.Max(width, left * 2 + ordered[y].Count * (cw + gapX));
+            for (int x = 0; x < ordered[y].Count; x++)
+                pos[ordered[y][x].Id] = new Point(left + x * (cw + gapX), top + y * (ch + gapY));
+        }
+        var height = top + ordered.Count * (ch + gapY) + 230;
+        var canvas = new Canvas { Width = width, Height = height, Background = new SolidColorBrush(Color.FromRgb(248,239,218)) };
+
+        var treeImage = System.IO.Path.Combine(AppContext.BaseDirectory, "drev.jpg");
+        if (System.IO.File.Exists(treeImage))
+            canvas.Background = new ImageBrush { ImageSource = new System.Windows.Media.Imaging.BitmapImage(new Uri(treeImage)), Stretch = Stretch.UniformToFill, Opacity = 0.16 };
+
+        var heading = new TextBlock { Text = "СЕМЕЙНОЕ ДРЕВО", FontSize = 28, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(105,68,31)) };
+        Canvas.SetLeft(heading,left); Canvas.SetTop(heading,22); canvas.Children.Add(heading);
+        var note = new TextBlock { Text = "Поколения и линии родства построены по записям SQLite. Отдельно стоящие карточки пока не имеют подтверждённой связи.", FontSize = 12, Foreground = Brushes.SaddleBrown };
+        Canvas.SetLeft(note,left); Canvas.SetTop(note,68); canvas.Children.Add(note);
+
+        // Родительские связи — вертикальные линии между поколениями.
+        foreach (var r in parentLinks)
+        {
+            if (!pos.TryGetValue(r.PersonId,out var p) || !pos.TryGetValue(r.RelatedPersonId,out var c)) continue;
+            var line = new Polyline { Points = new PointCollection { new Point(p.X+cw/2,p.Y+ch), new Point(p.X+cw/2,p.Y+ch+gapY/2), new Point(c.X+cw/2,c.Y-gapY/2), new Point(c.X+cw/2,c.Y) }, Stroke = new SolidColorBrush(Color.FromRgb(92,117,67)), StrokeThickness = 3 };
             canvas.Children.Add(line);
-            var label = new TextBlock
-            {
-                Text = rel.RelationType,
-                FontSize = 10,
-                Foreground = new SolidColorBrush(Color.FromRgb(70, 70, 70)),
-                Background = Brushes.White
+        }
+        foreach (var r in spouseLinks)
+        {
+            if (!pos.TryGetValue(r.PersonId,out var p) || !pos.TryGetValue(r.RelatedPersonId,out var q)) continue;
+            canvas.Children.Add(new Line { X1=p.X+cw, Y1=p.Y+ch/2, X2=q.X, Y2=q.Y+ch/2, Stroke=new SolidColorBrush(Color.FromRgb(167,91,65)), StrokeThickness=3, StrokeDashArray=new DoubleCollection { 3,2 } });
+        }
+
+        foreach (var person in people)
+        {
+            var p = pos[person.Id];
+            var dates = "Рождение: " + (person.BirthDate ?? "неизвестно");
+            if (!string.IsNullOrWhiteSpace(person.DeathDate)) dates += " · Смерть: " + person.DeathDate;
+            if (!string.IsNullOrWhiteSpace(person.BirthPlace)) dates += "\n" + person.BirthPlace;
+            var card = new Border {
+                Width=cw, Height=ch, Padding=new Thickness(12), CornerRadius=new CornerRadius(12),
+                BorderBrush=new SolidColorBrush(Color.FromRgb(174,132,66)), BorderThickness=new Thickness(2),
+                Background=new SolidColorBrush(Color.FromArgb(242,255,250,232)),
+                Effect=new System.Windows.Media.Effects.DropShadowEffect { BlurRadius=10, ShadowDepth=2, Opacity=.2 },
+                Child=new StackPanel { Children = {
+                    new TextBlock { Text=person.FullName, FontSize=14, FontWeight=FontWeights.Bold, Foreground=new SolidColorBrush(Color.FromRgb(76,48,24)), TextWrapping=TextWrapping.Wrap },
+                    new TextBlock { Text=dates, FontSize=10, Margin=new Thickness(0,5,0,0), Foreground=Brushes.DimGray, TextWrapping=TextWrapping.Wrap },
+                    new TextBlock { Text=person.MaidenName == null ? "" : "Урождённая: "+person.MaidenName, FontSize=10, FontStyle=FontStyles.Italic }
+                }}
             };
-            Canvas.SetLeft(label, (a.X + b.X) / 2 - 28);
-            Canvas.SetTop(label, (a.Y + b.Y) / 2 - 10);
-            canvas.Children.Add(label);
+            Canvas.SetLeft(card,p.X); Canvas.SetTop(card,p.Y); canvas.Children.Add(card);
         }
 
-        for (int col = 0; col < groups.Count; col++)
+        var coatPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Герб с воющим волком и горами.png");
+        if (System.IO.File.Exists(coatPath))
         {
-            var group = groups[col].ToList();
-            for (int row = 0; row < group.Count; row++)
-            {
-                var person = group[row];
-                var x = col * columnWidth + 12;
-                var y = top + row * (cardHeight + rowGap);
-                var panel = new Border
-                {
-                    Width = cardWidth,
-                    Height = cardHeight,
-                    Padding = new Thickness(10),
-                    CornerRadius = new CornerRadius(10),
-                    BorderBrush = new SolidColorBrush(Color.FromRgb(194, 174, 128)),
-                    BorderThickness = new Thickness(1.3),
-                    Background = Brushes.White,
-                    Effect = new System.Windows.Media.Effects.DropShadowEffect
-                    {
-                        BlurRadius = 7, ShadowDepth = 2, Opacity = 0.15
-                    },
-                    Child = new StackPanel
-                    {
-                        Children =
-                        {
-                            new TextBlock { Text = person.FullName, FontWeight = FontWeights.Bold, FontSize = 14, TextWrapping = TextWrapping.Wrap },
-                            new TextBlock { Text = "Рождение: " + (person.BirthDate ?? "неизвестно") + (string.IsNullOrWhiteSpace(person.BirthPlace) ? "" : " · " + person.BirthPlace), FontSize = 10, Margin = new Thickness(0,4,0,0), TextWrapping = TextWrapping.Wrap },
-                            new TextBlock { Text = string.IsNullOrWhiteSpace(person.Notes) ? "" : person.Notes, FontSize = 10, Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap, MaxHeight = 43, Margin = new Thickness(0,3,0,0) }
-                        }
-                    }
-                };
-                Canvas.SetLeft(panel, x);
-                Canvas.SetTop(panel, y);
-                canvas.Children.Add(panel);
-            }
+            var coat = new Image { Source=new System.Windows.Media.Imaging.BitmapImage(new Uri(coatPath)), Width=145, Height=165, Stretch=Stretch.Uniform };
+            Canvas.SetLeft(coat,(width-145)/2); Canvas.SetTop(coat,height-185); canvas.Children.Add(coat);
         }
-
-        var legend = new TextBlock
-        {
-            Text = "Зелёная линия — родитель · красная — супруги · синяя — брат/сестра. Связи, отмеченные как семейные сведения, требуют документальной проверки.",
-            FontSize = 12,
-            Foreground = new SolidColorBrush(Color.FromRgb(55, 55, 55)),
-            TextWrapping = TextWrapping.Wrap,
-            Width = 950
-        };
-        Canvas.SetLeft(legend, 12);
-        Canvas.SetTop(legend, 4);
-        canvas.Children.Add(legend);
-
-        var window = new Window
-        {
-            Title = "Графическое семейное древо",
-            Width = 1050,
-            Height = 760,
-            MinWidth = 700,
-            MinHeight = 500,
-            Owner = this,
-            Background = new SolidColorBrush(Color.FromRgb(245, 242, 233)),
-            Content = new ScrollViewer
-            {
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                Content = canvas
-            }
+        var window = new Window {
+            Title="Семейное древо — родственные связи из базы данных", Width=1250, Height=820, MinWidth=800, MinHeight=600,
+            Owner=this, Background=new SolidColorBrush(Color.FromRgb(248,239,218)),
+            Content=new ScrollViewer { HorizontalScrollBarVisibility=ScrollBarVisibility.Auto, VerticalScrollBarVisibility=ScrollBarVisibility.Auto, Content=canvas }
         };
         window.ShowDialog();
     }
