@@ -28,7 +28,8 @@ CREATE TABLE IF NOT EXISTS People(
 CREATE TABLE IF NOT EXISTS Relationships(
  Id INTEGER PRIMARY KEY AUTOINCREMENT, PersonId INTEGER NOT NULL, RelatedPersonId INTEGER NOT NULL,
  RelationType TEXT NOT NULL, Notes TEXT, Evidence TEXT,
- FOREIGN KEY(PersonId) REFERENCES People(Id), FOREIGN KEY(RelatedPersonId) REFERENCES People(Id));";
+ FOREIGN KEY(PersonId) REFERENCES People(Id), FOREIGN KEY(RelatedPersonId) REFERENCES People(Id));
+CREATE TABLE IF NOT EXISTS PersonLayout(PersonId INTEGER PRIMARY KEY, X REAL NOT NULL, Y REAL NOT NULL, FOREIGN KEY(PersonId) REFERENCES People(Id));";
         q.ExecuteNonQuery();
 
         EnsureColumn(c, "People", "MaidenName", "TEXT");
@@ -260,6 +261,30 @@ FROM People WHERE TreeId=$id ORDER BY FullName";
                 Evidence = r.IsDBNull(5) ? null : r.GetString(5)
             });
         return result;
+    }
+
+
+    public Dictionary<long, (double X, double Y)> GetPersonLayout()
+    {
+        using var c = new SqliteConnection(cs); c.Open();
+        using var q = c.CreateCommand();
+        q.CommandText = "SELECT PersonId,X,Y FROM PersonLayout";
+        using var r = q.ExecuteReader();
+        var result = new Dictionary<long, (double X, double Y)>();
+        while (r.Read()) result[r.GetInt64(0)] = (r.GetDouble(1), r.GetDouble(2));
+        return result;
+    }
+
+    public void SavePersonPosition(long personId, double x, double y)
+    {
+        using var c = new SqliteConnection(cs); c.Open();
+        using var q = c.CreateCommand();
+        q.CommandText = @"INSERT INTO PersonLayout(PersonId,X,Y) VALUES($id,$x,$y)
+ON CONFLICT(PersonId) DO UPDATE SET X=excluded.X,Y=excluded.Y";
+        q.Parameters.AddWithValue("$id", personId);
+        q.Parameters.AddWithValue("$x", x);
+        q.Parameters.AddWithValue("$y", y);
+        q.ExecuteNonQuery();
     }
 
     public void AddPerson(long treeId, string fullName)
