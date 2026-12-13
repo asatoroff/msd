@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.IO;
+using System.Text;
 using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Controls;
@@ -31,6 +32,94 @@ public partial class MainWindow : Window
         if (Selected is null) return;
         SelectedTreeTitle.Text = Selected.Name;
         PeopleGrid.ItemsSource = repo.GetPeople(Selected.Id);
+    }
+
+    private void MainSearch_TextChanged(object s, TextChangedEventArgs e)
+    {
+        if (Selected is null || PeopleGrid is null) return;
+        var query = MainSearchBox.Text.Trim();
+        var people = repo.GetPeople(Selected.Id);
+        PeopleGrid.ItemsSource = query.Length == 0 ? people : people.Where(p =>
+            string.Join(" ", p.FullName, p.MaidenName, p.BirthDate, p.BirthPlace,
+                p.DeathDate, p.DeathPlace, p.Notes, p.Evidence)
+            .Contains(query, StringComparison.CurrentCultureIgnoreCase)).ToList();
+    }
+
+    private void ExportGedcom_Click(object s, RoutedEventArgs e)
+    {
+        var people = Selected is null ? repo.GetAllPeople() : repo.GetPeople(Selected.Id);
+        if (people.Count == 0) return;
+        var ids = people.ToDictionary(p => p.Id, p => "I" + p.Id);
+        var links = repo.GetRelationships().Where(r => ids.ContainsKey(r.PersonId) && ids.ContainsKey(r.RelatedPersonId)).ToList();
+        var spousePairs = links.Where(r => r.RelationType == "супруги")
+            .Select(r => (A: Math.Min(r.PersonId, r.RelatedPersonId), B: Math.Max(r.PersonId, r.RelatedPersonId)))
+            .Distinct().ToList();
+        var parentPairs = links.Where(r => r.RelationType == "родитель")
+            .Select(r => (Parent: r.PersonId, Child: r.RelatedPersonId)).Distinct().ToList();
+        var families = new List<(long? Husband, long? Wife, List<long> Children)>();
+        foreach (var pair in spousePairs)
+        {
+            var children = parentPairs.Where(p =>
+                (p.Parent == pair.A && spousePairs.Any(sp => sp.A == pair.A && sp.B == pair.B)) ||
+                (p.Parent == pair.B && spousePairs.Any(sp => sp.A == pair.A && sp.B == pair.B)))
+                .Select(p => p.Child).Distinct().ToList();
+            families.Add((pair.A, pair.B, children));
+        }
+        foreach (var parent in parentPairs.Where(p => !spousePairs.Any(sp => sp.A == p.Parent || sp.B == p.Parent)))
+            families.Add((parent.Parent, null, new List<long> { parent.Child }));
+
+        var sb = new StringBuilder();
+        sb.AppendLine("0 HEAD").AppendLine("1 SOUR MOESEMEINOEDREVO").AppendLine("1 GEDC")
+          .AppendLine("2 VERS 5.5.1").AppendLine("1 CHAR UTF-8");
+        foreach (var person in people)
+        {
+            sb.AppendLine($"0 @{ids[person.Id]}@ INDI");
+            var parts = person.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var surname = parts.Length > 0 ? parts[0] : "";
+            var given = parts.Length > 1 ? string.Join(" ", parts.Skip(1)) : "";
+            sb.AppendLine($"1 NAME {EscapeGedcom(given)} /{EscapeGedcom(surname)}/");
+            if (!string.IsNullOrWhiteSpace(person.BirthDate))
+                sb.AppendLine("1 BIRT").AppendLine("2 DATE " + GedcomDate(person.BirthDate!));
+            if (!string.IsNullOrWhiteSpace(person.BirthPlace))
+                sb.AppendLine("2 PLAC " + EscapeGedcom(person.BirthPlace!));
+            if (!string.IsNullOrWhiteSpace(person.DeathDate))
+                sb.AppendLine("1 DEAT").AppendLine("2 DATE " + GedcomDate(person.DeathDate!));
+            if (!string.IsNullOrWhiteSpace(person.DeathPlace))
+                sb.AppendLine("2 PLAC " + EscapeGedcom(person.DeathPlace!));
+            if (!string.IsNullOrWhiteSpace(person.Notes))
+                sb.AppendLine("1 NOTE " + EscapeGedcom(person.Notes!));
+            if (!string.IsNullOrWhiteSpace(person.Evidence))
+                sb.AppendLine("1 SOUR " + EscapeGedcom(person.Evidence!));
+            foreach (var familyIndex in families.Select((f, i) => (f, i)).Where(x =>
+                x.f.Husband == person.Id || x.f.Wife == person.Id || x.f.Children.Contains(person.Id)))
+                sb.AppendLine($"1 {(familyIndex.f.Children.Contains(person.Id) ? "FAMC" : "FAMS")} @F{familyIndex.i + 1}@");
+        }
+        for (int i = 0; i < families.Count; i++)
+        {
+            var family = families[i];
+            sb.AppendLine($"0 @F{i + 1}@ FAM");
+            if (family.Husband.HasValue) sb.AppendLine("1 HUSB @" + ids[family.Husband.Value] + "@");
+            if (family.Wife.HasValue) sb.AppendLine("1 WIFE @" + ids[family.Wife.Value] + "@");
+            foreach (var child in family.Children) sb.AppendLine("1 CHIL @" + ids[child] + "@");
+        }
+        sb.AppendLine("0 TRLR");
+        var save = new SaveFileDialog { Filter = "GEDCOM (*.ged)|*.ged", FileName = (Selected?.Name ?? "family") + ".ged", Title = "Экспорт семейного дерева" };
+        if (save.ShowDialog(this) == true)
+        {
+            File.WriteAllText(save.FileName, sb.ToString(), new UTF8Encoding(true));
+            MessageBox.Show("Файл GEDCOM сохранён. Его можно импортировать в совместимые генеалогические программы.",
+                "Экспорт завершён", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+
+    private static string EscapeGedcom(string value) =>
+        value.Replace("@", "@@").Replace("\\r", " ").Replace("\\n", " ").Trim();
+
+    private static string GedcomDate(string value)
+    {
+        if (DateTime.TryParse(value, out var date)) return date.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture).ToUpperInvariant();
+        if (int.TryParse(value, out var year) && year > 0) return year.ToString();
+        return EscapeGedcom(value);
     }
 
     private void AddTree_Click(object s, RoutedEventArgs e)
