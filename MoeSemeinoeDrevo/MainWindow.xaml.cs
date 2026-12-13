@@ -102,9 +102,9 @@ public partial class MainWindow : Window
         AddField(form, "Место рождения", birthPlace, 1, 1);
         AddField(form, "Дата смерти", death, 2, 0);
         AddField(form, "Место смерти", deathPlace, 2, 1);
-        var photoPanel = new DockPanel { Margin = new Thickness(6, 8, 6, 8) };
-        photoPanel.Children.Add(photo);
+        var photoPanel = new DockPanel { Margin = new Thickness(6, 8, 6, 8), LastChildFill = true };
         DockPanel.SetDock(photoButton, Dock.Right); photoPanel.Children.Add(photoButton);
+        photoPanel.Children.Add(photo);
         AddField(form, "Фотография (путь к файлу)", photoPanel, 3, 0, 2);
         AddField(form, "Биография и воспоминания", notes, 4, 0, 2);
         AddField(form, "Источник и достоверность сведений", evidence, 5, 0, 2);
@@ -150,7 +150,7 @@ public partial class MainWindow : Window
 
     private static string? NullIfEmpty(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private static void AddField(Grid grid, string label, Control input, int row, int column, int span = 1)
+    private static void AddField(Grid grid, string label, UIElement input, int row, int column, int span = 1)
     {
         var panel = new StackPanel { Margin = new Thickness(2) };
         panel.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.SemiBold, Foreground = BrushFrom("#FF425B49"), Margin = new Thickness(6, 5, 6, 0) });
