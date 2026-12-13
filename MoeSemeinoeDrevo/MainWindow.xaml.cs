@@ -86,6 +86,44 @@ public partial class MainWindow : Window
         var photo = Field(person.PhotoPath);
         var notes = Field(person.Notes, true);
         var evidence = Field(person.Evidence, true);
+
+        // Родители и дети редактируются прямо в карточке. Связи сохраняются
+        // направленно: родитель -> текущий человек и текущий человек -> ребёнок.
+        var allPeople = repo.GetAllPeople().Where(p => p.Id != person.Id)
+            .OrderBy(p => p.FullName).ToList();
+        var existingRelations = repo.GetRelationships();
+        var parentIds = existingRelations
+            .Where(r => r.RelationType == "родитель" && r.RelatedPersonId == person.Id)
+            .Select(r => r.PersonId).ToHashSet();
+        var childIds = existingRelations
+            .Where(r => r.RelationType == "родитель" && r.PersonId == person.Id)
+            .Select(r => r.RelatedPersonId).ToHashSet();
+
+        ListBox CreateRelationPicker(HashSet<long> selectedIds)
+        {
+            var picker = new ListBox { Height = 112, Margin = new Thickness(6, 4, 6, 8),
+                BorderBrush = BrushFrom("#FFD0C7B5"), Background = Brushes.White };
+            foreach (var relative in allPeople)
+            {
+                var check = new CheckBox
+                {
+                    Content = relative.FullName,
+                    Tag = relative.Id,
+                    IsChecked = selectedIds.Contains(relative.Id),
+                    Margin = new Thickness(5, 3, 5, 3),
+                    VerticalContentAlignment = VerticalAlignment.Center
+                };
+                picker.Items.Add(check);
+            }
+            return picker;
+        }
+        var parentsPicker = CreateRelationPicker(parentIds);
+        var childrenPicker = CreateRelationPicker(childIds);
+
+        HashSet<long> SelectedIds(ListBox picker) => picker.Items
+            .OfType<CheckBox>().Where(check => check.IsChecked == true)
+            .Select(check => (long)check.Tag).ToHashSet();
+
         var photoButton = new Button { Content = "Выбрать фото…", Width = 145, Background = BrushFrom("#FF56745B"), Foreground = Brushes.White, Margin = new Thickness(6) };
         photoButton.Click += (_, __) =>
         {
@@ -108,6 +146,8 @@ public partial class MainWindow : Window
         AddField(form, "Фотография (путь к файлу)", photoPanel, 3, 0, 2);
         AddField(form, "Биография и воспоминания", notes, 4, 0, 2);
         AddField(form, "Источник и достоверность сведений", evidence, 5, 0, 2);
+        AddField(form, "Родители (отметьте всех известных)", parentsPicker, 6, 0, 2);
+        AddField(form, "Дети (отметьте всех известных)", childrenPicker, 7, 0, 2);
         var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(18, 0, 18, 16) };
         var save = new Button { Content = "Сохранить карточку", Width = 175, Background = BrushFrom("#FF476B56"), Foreground = Brushes.White, IsDefault = true };
         var cancel = new Button { Content = "Отмена", Width = 100, Background = BrushFrom("#FF777777"), Foreground = Brushes.White, IsCancel = true };
@@ -128,6 +168,27 @@ public partial class MainWindow : Window
             person.Notes = NullIfEmpty(notes.Text);
             person.Evidence = NullIfEmpty(evidence.Text);
             repo.UpdatePerson(person);
+
+            var selectedParents = SelectedIds(parentsPicker);
+            var selectedChildren = SelectedIds(childrenPicker);
+            var currentLinks = repo.GetRelationships()
+                .Where(r => r.RelationType == "родитель").ToList();
+
+            // Удаляем только снятые в карточке связи, остальные родственные
+            // отношения (супруги, братья/сёстры и т. п.) не затрагиваем.
+            foreach (var link in currentLinks.Where(r =>
+                (r.RelatedPersonId == person.Id && !selectedParents.Contains(r.PersonId)) ||
+                (r.PersonId == person.Id && !selectedChildren.Contains(r.RelatedPersonId))))
+                repo.DeleteRelationship(link.Id);
+
+            currentLinks = repo.GetRelationships().Where(r => r.RelationType == "родитель").ToList();
+            foreach (var parentId in selectedParents)
+                if (!currentLinks.Any(r => r.PersonId == parentId && r.RelatedPersonId == person.Id))
+                    repo.AddRelationshipManual(parentId, person.Id, "родитель");
+            foreach (var childId in selectedChildren)
+                if (!currentLinks.Any(r => r.PersonId == person.Id && r.RelatedPersonId == childId))
+                    repo.AddRelationshipManual(person.Id, childId, "родитель");
+
             dialog.DialogResult = true;
         };
         var root = new DockPanel();
