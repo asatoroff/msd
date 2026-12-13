@@ -517,8 +517,16 @@ public partial class MainWindow : Window
             componentLeft += componentWidth + 150;
         }
         width = Math.Max(width, componentLeft + 80);
-        // Старые ручные координаты намеренно не накладываются поверх новой схемы:
-        // они могли разнести родителей, супругов и детей по неверным уровням.
+        // Восстанавливаем сохранённые пользователем координаты после расчёта
+        // автоматической раскладки. Так перетаскивание переживает закрытие окна
+        // и повторный запуск приложения, а новые родственники получают позиции
+        // по автоматической схеме до первого ручного перемещения.
+        var savedLayout = repo.GetPersonLayout();
+        foreach (var saved in savedLayout)
+            if (pos.ContainsKey(saved.Key) &&
+                double.IsFinite(saved.Value.X) && double.IsFinite(saved.Value.Y) &&
+                saved.Value.X >= 0 && saved.Value.Y >= 0)
+                pos[saved.Key] = new Point(saved.Value.X, saved.Value.Y);
                 var maxRight = pos.Values.Count == 0 ? 1100 : pos.Values.Max(p => p.X) + cw + 100;
         var maxBottom = pos.Values.Count == 0 ? 900 : pos.Values.Max(p => p.Y) + ch + 230;
         width = Math.Max(width, maxRight);
