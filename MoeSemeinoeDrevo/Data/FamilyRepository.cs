@@ -287,6 +287,40 @@ ON CONFLICT(PersonId) DO UPDATE SET X=excluded.X,Y=excluded.Y";
         q.ExecuteNonQuery();
     }
 
+
+    public void AddRelationshipManual(long personId, long relatedPersonId, string relationType)
+    {
+        if (personId == relatedPersonId) throw new ArgumentException("Нельзя связать человека с самим собой.");
+        using var c = new SqliteConnection(cs); c.Open();
+        using var q = c.CreateCommand();
+        q.CommandText = @"INSERT INTO Relationships(PersonId,RelatedPersonId,RelationType)
+SELECT $p,$r,$type WHERE NOT EXISTS(
+ SELECT 1 FROM Relationships WHERE PersonId=$p AND RelatedPersonId=$r AND RelationType=$type)";
+        q.Parameters.AddWithValue("$p", personId);
+        q.Parameters.AddWithValue("$r", relatedPersonId);
+        q.Parameters.AddWithValue("$type", relationType);
+        q.ExecuteNonQuery();
+        if (relationType == "супруги")
+        {
+            q.Parameters.Clear();
+            q.CommandText = @"INSERT INTO Relationships(PersonId,RelatedPersonId,RelationType)
+SELECT $p,$r,'супруги' WHERE NOT EXISTS(
+ SELECT 1 FROM Relationships WHERE PersonId=$p AND RelatedPersonId=$r AND RelationType='супруги')";
+            q.Parameters.AddWithValue("$p", relatedPersonId);
+            q.Parameters.AddWithValue("$r", personId);
+            q.ExecuteNonQuery();
+        }
+    }
+
+    public void DeleteRelationship(long relationshipId)
+    {
+        using var c = new SqliteConnection(cs); c.Open();
+        using var q = c.CreateCommand();
+        q.CommandText = "DELETE FROM Relationships WHERE Id=$id";
+        q.Parameters.AddWithValue("$id", relationshipId);
+        q.ExecuteNonQuery();
+    }
+
     public void AddPerson(long treeId, string fullName)
     {
         using var c = new SqliteConnection(cs); c.Open();
