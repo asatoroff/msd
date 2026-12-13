@@ -18,6 +18,7 @@ public sealed class Person
     public string? DeathPlace { get; set; }
     public string? Notes { get; set; }
     public string? Evidence { get; set; }
+    public string? PhotoPath { get; set; }
 }
 
 public sealed class Relationship
