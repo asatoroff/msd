@@ -181,73 +181,176 @@ public partial class MainWindow : Window
 
         const double cw = 230, ch = 126, gapX = 42, gapY = 145, left = 80, top = 125;
         var byId = people.ToDictionary(p => p.Id);
-        var parentLinks = rels.Where(r => r.RelationType == "родитель" && byId.ContainsKey(r.PersonId) && byId.ContainsKey(r.RelatedPersonId)).ToList();
-        var spouseLinks = rels.Where(r => r.RelationType == "супруги" && byId.ContainsKey(r.PersonId) && byId.ContainsKey(r.RelatedPersonId)).ToList();
-        var children = people.ToDictionary(p => p.Id, p => parentLinks.Where(r => r.PersonId == p.Id).Select(r => r.RelatedPersonId).Distinct().ToList());
-        var parentIds = people.ToDictionary(p => p.Id, p => parentLinks.Where(r => r.RelatedPersonId == p.Id).Select(r => r.PersonId).Distinct().ToList());
+        var validRels = rels.Where(r => byId.ContainsKey(r.PersonId) && byId.ContainsKey(r.RelatedPersonId)).ToList();
+        var parentLinks = validRels.Where(r => r.RelationType == "родитель").ToList();
+        var spouseLinks = validRels.Where(r => r.RelationType == "супруги").ToList();
+        // В старых версиях приложения один и тот же тип sibling-связи записывался
+        // как «сиблинг» и «брат/сестра». Оба варианта считаются равнозначными.
+        var siblingLinks = validRels.Where(r =>
+            r.RelationType == "сиблинг" || r.RelationType == "брат/сестра" ||
+            r.RelationType == "брат" || r.RelationType == "сестра").ToList();
 
-        // Уровень поколения рассчитывается по цепочкам «родитель -> ребёнок».
-        var generation = people.ToDictionary(p => p.Id, p => 0);
-        var queue = new Queue<long>(people.Where(p => parentIds[p.Id].Count == 0).Select(p => p.Id));
-        var visited = new HashSet<long>();
-        while (queue.Count > 0)
+        var children = people.ToDictionary(p => p.Id,
+            p => parentLinks.Where(r => r.PersonId == p.Id).Select(r => r.RelatedPersonId).Distinct().ToList());
+        var parentIds = people.ToDictionary(p => p.Id,
+            p => parentLinks.Where(r => r.RelatedPersonId == p.Id).Select(r => r.PersonId).Distinct().ToList());
+
+        // Компоненты связности нужны, чтобы независимые семейные ветви не сливались
+        // в одну общую «семью». Супружество и sibling-связи тоже объединяют компонент.
+        var neighbours = people.ToDictionary(p => p.Id, _ => new HashSet<long>());
+        foreach (var r in validRels)
         {
-            var id = queue.Dequeue();
-            if (!visited.Add(id)) continue;
-            foreach (var child in children[id])
-            {
-                generation[child] = Math.Max(generation[child], generation[id] + 1);
-                queue.Enqueue(child);
-            }
+            neighbours[r.PersonId].Add(r.RelatedPersonId);
+            neighbours[r.RelatedPersonId].Add(r.PersonId);
         }
-        // Отдельные и пока не связанные ветви остаются видимыми, но не получают выдуманного родства.
-        foreach (var p in people.Where(p => !visited.Contains(p.Id)))
+        var componentOf = new Dictionary<long, int>();
+        var components = new List<List<long>>();
+        foreach (var person in people.OrderBy(p => p.FullName))
         {
-            if (!visited.Add(p.Id)) continue;
-            generation[p.Id] = 0;
-            queue.Enqueue(p.Id);
-            while (queue.Count > 0)
+            if (componentOf.ContainsKey(person.Id)) continue;
+            var component = new List<long>();
+            var pending = new Queue<long>();
+            pending.Enqueue(person.Id);
+            var componentId = components.Count;
+            componentOf[person.Id] = componentId;
+            while (pending.Count > 0)
             {
-                var id = queue.Dequeue();
-                foreach (var child in children[id])
-                    if (visited.Add(child)) { generation[child] = generation[id] + 1; queue.Enqueue(child); }
+                var id = pending.Dequeue();
+                component.Add(id);
+                foreach (var neighbour in neighbours[id])
+                    if (!componentOf.ContainsKey(neighbour))
+                    {
+                        componentOf[neighbour] = componentId;
+                        pending.Enqueue(neighbour);
+                    }
             }
+            components.Add(component);
+        }
+
+        // Сначала поколения по направленным связям «родитель -> ребёнок».
+        // Затем братья/сёстры выравниваются на одном уровне. После выравнивания
+        // ещё раз распространяются поколения на детей. При цикле не придумываем
+        // глубину: компонент помечается как требующий проверки связей.
+        var generation = people.ToDictionary(p => p.Id, _ => 0);
+        var invalidComponents = new HashSet<int>();
+        foreach (var component in components)
+        {
+            var ids = component.ToHashSet();
+            var roots = component.Where(id => parentIds[id].Count == 0).ToList();
+            if (roots.Count == 0 && component.Any(id => parentIds[id].Count > 0))
+            {
+                invalidComponents.Add(componentOf[component[0]]);
+                continue;
+            }
+            var changed = false;
+            for (int pass = 0; pass < component.Count; pass++)
+            {
+                changed = false;
+                foreach (var parent in component)
+                    foreach (var child in children[parent].Where(ids.Contains))
+                    {
+                        var next = generation[parent] + 1;
+                        if (next > generation[child]) { generation[child] = next; changed = true; }
+                    }
+                foreach (var link in siblingLinks.Where(r => ids.Contains(r.PersonId) && ids.Contains(r.RelatedPersonId)))
+                {
+                    var sameLevel = Math.Max(generation[link.PersonId], generation[link.RelatedPersonId]);
+                    if (generation[link.PersonId] != sameLevel || generation[link.RelatedPersonId] != sameLevel)
+                    {
+                        generation[link.PersonId] = sameLevel;
+                        generation[link.RelatedPersonId] = sameLevel;
+                        changed = true;
+                    }
+                }
+                if (!changed) break;
+            }
+            if (changed) invalidComponents.Add(componentOf[component[0]]);
         }
 
         var spouse = new Dictionary<long,long>();
-        foreach (var r in spouseLinks) { spouse.TryAdd(r.PersonId,r.RelatedPersonId); spouse.TryAdd(r.RelatedPersonId,r.PersonId); }
-        var levels = people.GroupBy(p => generation[p.Id]).OrderBy(g => g.Key).ToList();
-        var ordered = new List<List<Person>>();
-        foreach (var level in levels)
+        foreach (var r in spouseLinks)
         {
-            var rest = level.OrderBy(p => p.BirthDate ?? "9999").ThenBy(p => p.FullName).ToDictionary(p => p.Id);
-            var row = new List<Person>();
-            while (rest.Count > 0)
+            spouse.TryAdd(r.PersonId, r.RelatedPersonId);
+            spouse.TryAdd(r.RelatedPersonId, r.PersonId);
+        }
+
+        // Размещаем каждую связанную ветвь отдельным горизонтальным блоком.
+        // Внутри блока поколения идут сверху вниз, супруги — рядом, сиблинги —
+        // на одном уровне. Несвязанные люди остаются самостоятельными блоками.
+        var ordered = new List<List<Person>>();
+        var generationRows = new List<int>();
+        double nextComponentX = left;
+        foreach (var component in components)
+        {
+            var levels = component.GroupBy(id => generation[id]).OrderBy(g => g.Key).ToList();
+            var componentRows = new List<List<Person>>();
+            double componentWidth = 0;
+            foreach (var level in levels)
             {
-                var p = rest.Values.First(); row.Add(p); rest.Remove(p.Id);
-                if (spouse.TryGetValue(p.Id, out var mate) && rest.TryGetValue(mate, out var partner)) { row.Add(partner); rest.Remove(mate); }
+                var rest = level.Select(id => byId[id])
+                    .OrderBy(p => p.BirthDate ?? "9999").ThenBy(p => p.FullName)
+                    .ToDictionary(p => p.Id);
+                var row = new List<Person>();
+                while (rest.Count > 0)
+                {
+                    var p = rest.Values.First();
+                    row.Add(p);
+                    rest.Remove(p.Id);
+                    if (spouse.TryGetValue(p.Id, out var mate) && rest.TryGetValue(mate, out var partner))
+                    {
+                        row.Add(partner);
+                        rest.Remove(mate);
+                    }
+                }
+                componentWidth = Math.Max(componentWidth, row.Count * (cw + gapX));
+                componentRows.Add(row);
+                generationRows.Add(level.Key);
             }
-            ordered.Add(row);
+            foreach (var row in componentRows)
+                ordered.Add(row);
+            nextComponentX += componentWidth + 150;
         }
 
         var pos = new Dictionary<long,Point>();
         double width = 1100;
-        for (int y = 0; y < ordered.Count; y++)
+        // Выкладка компонентов по горизонтали: уровни каждого компонента остаются
+        // вертикально согласованными, а независимые ветви не накладываются друг на друга.
+        double componentLeft = left;
+        foreach (var component in components)
         {
-            width = Math.Max(width, left * 2 + ordered[y].Count * (cw + gapX));
-            for (int x = 0; x < ordered[y].Count; x++)
-                pos[ordered[y][x].Id] = new Point(left + x * (cw + gapX), top + y * (ch + gapY));
+            var levels = component.GroupBy(id => generation[id]).OrderBy(g => g.Key).ToList();
+            double componentWidth = Math.Max(cw + gapX,
+                levels.Max(level => level.Count() * (cw + gapX)));
+            foreach (var level in levels)
+            {
+                var rest = level.Select(id => byId[id])
+                    .OrderBy(p => p.BirthDate ?? "9999").ThenBy(p => p.FullName)
+                    .ToDictionary(p => p.Id);
+                var row = new List<Person>();
+                while (rest.Count > 0)
+                {
+                    var p = rest.Values.First();
+                    row.Add(p);
+                    rest.Remove(p.Id);
+                    if (spouse.TryGetValue(p.Id, out var mate) && rest.TryGetValue(mate, out var partner))
+                    {
+                        row.Add(partner);
+                        rest.Remove(mate);
+                    }
+                }
+                for (int x = 0; x < row.Count; x++)
+                    pos[row[x].Id] = new Point(componentLeft + x * (cw + gapX),
+                        top + level.Key * (ch + gapY));
+            }
+            componentLeft += componentWidth + 150;
         }
-        // Сохраняем ручное расположение карточек между запусками.
-        var savedLayout = repo.GetPersonLayout();
-        foreach (var person in people)
-            if (savedLayout.TryGetValue(person.Id, out var saved))
-                pos[person.Id] = new Point(saved.X, saved.Y);
-
-        var maxRight = pos.Values.Count == 0 ? 1100 : pos.Values.Max(p => p.X) + cw + 100;
+        width = Math.Max(width, componentLeft + 80);
+        // Старые ручные координаты намеренно не накладываются поверх новой схемы:
+        // они могли разнести родителей, супругов и детей по неверным уровням.
+                var maxRight = pos.Values.Count == 0 ? 1100 : pos.Values.Max(p => p.X) + cw + 100;
         var maxBottom = pos.Values.Count == 0 ? 900 : pos.Values.Max(p => p.Y) + ch + 230;
         width = Math.Max(width, maxRight);
-        var height = Math.Max(top + ordered.Count * (ch + gapY) + 230, maxBottom);
+        var height = Math.Max(top + (generation.Values.DefaultIfEmpty(0).Max() + 1) * (ch + gapY) + 230, maxBottom);
         var canvas = new Canvas { Width = width, Height = height, Background = new SolidColorBrush(Color.FromRgb(248,239,218)) };
 
         var treeImage = System.IO.Path.Combine(AppContext.BaseDirectory, "drev.jpg");
