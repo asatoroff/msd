@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using MoeSemeinoeDrevo.Data;
@@ -178,10 +179,51 @@ public partial class MainWindow : Window
             var coat = new Image { Source=new System.Windows.Media.Imaging.BitmapImage(new Uri(coatPath)), Width=145, Height=165, Stretch=Stretch.Uniform };
             Canvas.SetLeft(coat,(width-145)/2); Canvas.SetTop(coat,height-185); canvas.Children.Add(coat);
         }
+        // Масштабирование всего полотна: кнопки, ползунок и Ctrl + колесо мыши.
+        double zoom = 1.0;
+        var zoomText = new TextBlock { Text = "100%", VerticalAlignment = VerticalAlignment.Center, MinWidth = 48, Margin = new Thickness(8,0,0,0) };
+        var zoomSlider = new Slider { Minimum = 0.25, Maximum = 2.5, Value = zoom, Width = 150, TickFrequency = 0.25, IsSnapToTickEnabled = false, VerticalAlignment = VerticalAlignment.Center };
+        var zoomTransform = new ScaleTransform(zoom, zoom);
+        canvas.LayoutTransform = zoomTransform;
+        void SetZoom(double value)
+        {
+            zoom = Math.Max(0.25, Math.Min(2.5, value));
+            zoomTransform.ScaleX = zoom;
+            zoomTransform.ScaleY = zoom;
+            zoomSlider.Value = zoom;
+            zoomText.Text = $"{zoom:P0}";
+        }
+        var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Background = new SolidColorBrush(Color.FromRgb(236,224,201)), Margin = new Thickness(0), };
+        var minus = new Button { Content = "−", FontSize = 18, Width = 38, Margin = new Thickness(8,5,3,5), ToolTip = "Уменьшить масштаб" };
+        var plus = new Button { Content = "+", FontSize = 18, Width = 38, Margin = new Thickness(3,5,8,5), ToolTip = "Увеличить масштаб" };
+        var reset = new Button { Content = "Сбросить", Margin = new Thickness(8,5,3,5), Padding = new Thickness(10,3), ToolTip = "Масштаб 100%" };
+        minus.Click += (_,__) => SetZoom(zoom / 1.2);
+        plus.Click += (_,__) => SetZoom(zoom * 1.2);
+        reset.Click += (_,__) => SetZoom(1.0);
+        zoomSlider.ValueChanged += (_,__) => { if (Math.Abs(zoomSlider.Value - zoom) > 0.001) SetZoom(zoomSlider.Value); };
+        toolbar.Children.Add(minus);
+        toolbar.Children.Add(plus);
+        toolbar.Children.Add(reset);
+        toolbar.Children.Add(new TextBlock { Text = "Масштаб:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12,0,6,0) });
+        toolbar.Children.Add(zoomSlider);
+        toolbar.Children.Add(zoomText);
+        var scroller = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = canvas };
+        scroller.PreviewMouseWheel += (_, e) =>
+        {
+            if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+            {
+                SetZoom(zoom * (e.Delta > 0 ? 1.1 : 1.0 / 1.1));
+                e.Handled = true;
+            }
+        };
+        var layout = new DockPanel();
+        DockPanel.SetDock(toolbar, Dock.Top);
+        layout.Children.Add(toolbar);
+        layout.Children.Add(scroller);
         var window = new Window {
-            Title="Семейное древо — родственные связи из базы данных", Width=1250, Height=820, MinWidth=800, MinHeight=600,
+            Title="Семейное древо — масштабирование: Ctrl + колесо мыши или кнопки", Width=1250, Height=820, MinWidth=800, MinHeight=600,
             Owner=this, Background=new SolidColorBrush(Color.FromRgb(248,239,218)),
-            Content=new ScrollViewer { HorizontalScrollBarVisibility=ScrollBarVisibility.Auto, VerticalScrollBarVisibility=ScrollBarVisibility.Auto, Content=canvas }
+            Content=layout
         };
         window.ShowDialog();
     }
