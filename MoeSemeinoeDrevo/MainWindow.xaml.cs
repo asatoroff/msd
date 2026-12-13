@@ -497,8 +497,9 @@ public partial class MainWindow : Window
         var searchBox = new TextBox { Width = 190, Height = 34, Margin = new Thickness(8,5), Padding = new Thickness(8,5), VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Поиск по ФИО, месту рождения и биографии" };
         searchBox.Text = "";
         var generationFilter = new ComboBox { Width = 170, Height = 34, Margin = new Thickness(5), VerticalContentAlignment = VerticalAlignment.Center };
+        var generationLevels = generation.Values.Distinct().OrderBy(v => v).ToList();
         generationFilter.Items.Add("Все поколения");
-        foreach (var levelNumber in generation.Values.Distinct().OrderBy(v => v)) generationFilter.Items.Add($"Поколение {levelNumber + 1}");
+        foreach (var levelNumber in generationLevels) generationFilter.Items.Add($"Поколение {levelNumber + 1}");
         generationFilter.SelectedIndex = 0;
         var darkTree = false;
         var themeButton = new Button { Content = "🌙 Ночной режим", Margin = new Thickness(5), Padding = new Thickness(10,5,10,5) };
@@ -515,25 +516,24 @@ public partial class MainWindow : Window
                     foreach (var tb in FindTextBlocks(cardGrid)) tb.Foreground = BrushFrom(darkTree ? "#FFF4F0E6" : "#FF4C3018");
             }
         };
-        searchBox.TextChanged += (_,__) =>
+        void ApplyCardFilters()
         {
             var query = searchBox.Text.Trim();
+            var selectedLevel = generationFilter.SelectedIndex <= 0 ? (int?)null :
+                generationLevels.ElementAtOrDefault(generationFilter.SelectedIndex - 1);
             foreach (var person in people)
             {
                 var haystack = string.Join(" ", person.FullName, person.BirthPlace, person.DeathPlace, person.Notes, person.MaidenName);
                 var match = query.Length == 0 || haystack.Contains(query, StringComparison.CurrentCultureIgnoreCase);
-                cardsById[person.Id].BorderThickness = match && query.Length > 0 ? new Thickness(4) : new Thickness(2);
-                cardsById[person.Id].BorderBrush = match && query.Length > 0 ? BrushFrom("#FFFFB52E") : BrushFrom(darkTree ? "#FFD6B16F" : "#FFAE8442");
-                cardsById[person.Id].Opacity = match ? 1 : 0.24;
+                var inGeneration = selectedLevel == null || generation[person.Id] == selectedLevel.Value;
+                var card = cardsById[person.Id];
+                card.BorderThickness = match && query.Length > 0 ? new Thickness(4) : new Thickness(2);
+                card.BorderBrush = match && query.Length > 0 ? BrushFrom("#FFFFB52E") : BrushFrom(darkTree ? "#FFD6B16F" : "#FFAE8442");
+                card.Opacity = match && inGeneration ? 1 : 0.18;
             }
-        };
-        generationFilter.SelectionChanged += (_,__) =>
-        {
-            if (generationFilter.SelectedIndex < 0) return;
-            var selectedLevel = generationFilter.SelectedIndex - 1;
-            foreach (var person in people)
-                cardsById[person.Id].Opacity = (selectedLevel < 0 || generation[person.Id] == selectedLevel) ? 1 : 0.16;
-        };
+        }
+        searchBox.TextChanged += (_,__) => ApplyCardFilters();
+        generationFilter.SelectionChanged += (_,__) => ApplyCardFilters();
         var minus = new Button { Content = "−", FontSize = 18, Width = 38, Margin = new Thickness(8,5,3,5), ToolTip = "Уменьшить масштаб" };
         var plus = new Button { Content = "+", FontSize = 18, Width = 38, Margin = new Thickness(3,5,8,5), ToolTip = "Увеличить масштаб" };
         var reset = new Button { Content = "Сбросить", Margin = new Thickness(8,5,3,5), Padding = new Thickness(10,3,10,3), ToolTip = "Масштаб 100%" };
@@ -606,6 +606,16 @@ public partial class MainWindow : Window
         }
         scroller.ScrollChanged += (_,__) => UpdateMiniMap();
         scroller.SizeChanged += (_,__) => UpdateMiniMap();
+        miniMap.MouseLeftButtonDown += (_, e) =>
+        {
+            var point = e.GetPosition(miniMap);
+            var sx = miniMap.Width / Math.Max(1, canvas.Width);
+            var sy = miniMap.Height / Math.Max(1, canvas.Height);
+            scroller.ScrollToHorizontalOffset(Math.Max(0, point.X / sx - scroller.ViewportWidth / 2));
+            scroller.ScrollToVerticalOffset(Math.Max(0, point.Y / sy - scroller.ViewportHeight / 2));
+            e.Handled = true;
+        };
+        miniMap.Cursor = Cursors.Hand;
         var mapPanel = new Border { Background = BrushFrom("#CCFFFFFF"), BorderBrush = BrushFrom("#FFB18B55"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12), Child = miniMap, ToolTip = "Мини-карта всего семейного древа" };
         var canvasHost = new Grid();
         canvasHost.Children.Add(scroller);
