@@ -200,6 +200,59 @@ public partial class MainWindow : Window
             };
             Canvas.SetLeft(card,p.X); Canvas.SetTop(card,p.Y); canvas.Children.Add(card);
 
+            var menu = new ContextMenu();
+            var addParent = new MenuItem { Header = "Добавить родителя…" };
+            addParent.Click += (_, __) =>
+            {
+                var chosen = ChoosePerson(people.Where(x => x.Id != person.Id).ToList(), "Выбери родителя");
+                if (chosen == null) return;
+                repo.AddRelationshipManual(chosen.Id, person.Id, "родитель");
+                window.Close();
+                ShowTree_Click(this, new RoutedEventArgs());
+            };
+            var addChild = new MenuItem { Header = "Добавить ребёнка…" };
+            addChild.Click += (_, __) =>
+            {
+                var chosen = ChoosePerson(people.Where(x => x.Id != person.Id).ToList(), "Выбери ребёнка");
+                if (chosen == null) return;
+                repo.AddRelationshipManual(person.Id, chosen.Id, "родитель");
+                window.Close();
+                ShowTree_Click(this, new RoutedEventArgs());
+            };
+            var addSpouse = new MenuItem { Header = "Добавить супруга / супругу…" };
+            addSpouse.Click += (_, __) =>
+            {
+                var chosen = ChoosePerson(people.Where(x => x.Id != person.Id).ToList(), "Выбери супруга / супругу");
+                if (chosen == null) return;
+                repo.AddRelationshipManual(person.Id, chosen.Id, "супруги");
+                window.Close();
+                ShowTree_Click(this, new RoutedEventArgs());
+            };
+            var deleteLink = new MenuItem { Header = "Удалить связь…" };
+            deleteLink.Click += (_, __) =>
+            {
+                var links = repo.GetRelationships().Where(r => r.PersonId == person.Id || r.RelatedPersonId == person.Id).ToList();
+                if (links.Count == 0) { MessageBox.Show("У этого человека пока нет связей."); return; }
+                var chosenId = ChooseRelationship(links, byId);
+                if (chosenId == null) return;
+                var selectedLink = links.First(x => x.Id == chosenId.Value);
+                repo.DeleteRelationship(selectedLink.Id);
+                // Супружеская связь хранится в обе стороны, удаляем обе записи.
+                if (selectedLink.RelationType == "супруги")
+                {
+                    var reverse = links.FirstOrDefault(x => x.PersonId == selectedLink.RelatedPersonId && x.RelatedPersonId == selectedLink.PersonId && x.RelationType == "супруги");
+                    if (reverse != null) repo.DeleteRelationship(reverse.Id);
+                }
+                window.Close();
+                ShowTree_Click(this, new RoutedEventArgs());
+            };
+            menu.Items.Add(addParent);
+            menu.Items.Add(addChild);
+            menu.Items.Add(addSpouse);
+            menu.Items.Add(new Separator());
+            menu.Items.Add(deleteLink);
+            card.ContextMenu = menu;
+
             // Перетаскивание карточки меняет координаты человека и сразу сохраняет их в SQLite.
             Point dragStart = new();
             Point original = new();
@@ -318,6 +371,51 @@ public partial class MainWindow : Window
             Content=layout
         };
         window.ShowDialog();
+    }
+
+    private Person? ChoosePerson(List<Person> people, string title)
+    {
+        if (people.Count == 0) return null;
+        var dialog = new Window { Title = title, Width = 420, Height = 170, Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize,
+            Background = new SolidColorBrush(Color.FromRgb(248,239,218)) };
+        var combo = new ComboBox { ItemsSource = people, DisplayMemberPath = "FullName", Margin = new Thickness(12), MinWidth = 360 };
+        combo.SelectedIndex = 0;
+        var ok = new Button { Content = "Добавить связь", Width = 130, Margin = new Thickness(12), IsDefault = true };
+        var cancel = new Button { Content = "Отмена", Width = 90, Margin = new Thickness(4), IsCancel = true };
+        Person? selected = null;
+        ok.Click += (_, __) => { selected = combo.SelectedItem as Person; dialog.DialogResult = selected != null; };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        buttons.Children.Add(ok); buttons.Children.Add(cancel);
+        var panel = new DockPanel();
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        panel.Children.Add(buttons); panel.Children.Add(combo);
+        dialog.Content = panel;
+        return dialog.ShowDialog() == true ? selected : null;
+    }
+
+    private long? ChooseRelationship(List<Relationship> links, Dictionary<long, Person> people)
+    {
+        var options = links.Select(r => new
+        {
+            r.Id,
+            Label = $"{(r.RelationType == "родитель" ? "Родитель → ребёнок" : r.RelationType)}: " +
+                    $"{people.GetValueOrDefault(r.PersonId)?.FullName ?? "?"} — {people.GetValueOrDefault(r.RelatedPersonId)?.FullName ?? "?"}"
+        }).ToList();
+        var dialog = new Window { Title = "Выбери связь для удаления", Width = 560, Height = 180, Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize,
+            Background = new SolidColorBrush(Color.FromRgb(248,239,218)) };
+        var combo = new ComboBox { ItemsSource = options, DisplayMemberPath = "Label", Margin = new Thickness(12), MinWidth = 500 };
+        combo.SelectedIndex = 0;
+        long? selected = null;
+        var ok = new Button { Content = "Удалить связь", Width = 120, Margin = new Thickness(12), IsDefault = true };
+        var cancel = new Button { Content = "Отмена", Width = 90, Margin = new Thickness(4), IsCancel = true };
+        ok.Click += (_, __) => { if (combo.SelectedItem != null) { selected = (long)combo.SelectedItem.GetType().GetProperty("Id")!.GetValue(combo.SelectedItem)!; dialog.DialogResult = true; } };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        buttons.Children.Add(ok); buttons.Children.Add(cancel);
+        var panel = new DockPanel(); DockPanel.SetDock(buttons, Dock.Bottom); panel.Children.Add(buttons); panel.Children.Add(combo);
+        dialog.Content = panel;
+        return dialog.ShowDialog() == true ? selected : null;
     }
 
     private void ShowCoat_Click(object s, RoutedEventArgs e)
