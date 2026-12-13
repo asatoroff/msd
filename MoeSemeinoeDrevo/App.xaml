@@ -1,1 +1,9 @@
-<Application x:Class="MoeSemeinoeDrevo.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" StartupUri="MainWindow.xaml"><Application.Resources><SolidColorBrush x:Key="WindowBrush" Color="#FFF7F4EC"/><SolidColorBrush x:Key="PanelBrush" Color="White"/><SolidColorBrush x:Key="TextBrush" Color="#FF242424"/></Application.Resources></Application>
+<Application x:Class="MoeSemeinoeDrevo.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" StartupUri="MainWindow.xaml">
+  <Application.Resources>
+    <SolidColorBrush x:Key="WindowBrush" Color="#FFF0EEE5"/>
+    <SolidColorBrush x:Key="PanelBrush" Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="TextBrush" Color="#FF25342C"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#FF476B56"/>
+    <SolidColorBrush x:Key="GoldBrush" Color="#FFB18B55"/>
+  </Application.Resources>
+</Application>
