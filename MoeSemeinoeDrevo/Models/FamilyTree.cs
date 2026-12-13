@@ -19,3 +19,13 @@ public sealed class Person
     public string? Notes { get; set; }
     public string? Evidence { get; set; }
 }
+
+public sealed class Relationship
+{
+    public long Id { get; set; }
+    public long PersonId { get; set; }
+    public long RelatedPersonId { get; set; }
+    public string RelationType { get; set; } = "";
+    public string? Notes { get; set; }
+    public string? Evidence { get; set; }
+}
