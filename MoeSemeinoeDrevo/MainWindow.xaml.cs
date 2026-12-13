@@ -181,6 +181,7 @@ public partial class MainWindow : Window
         }
         RefreshLines();
 
+        Window? treeWindow = null;
         foreach (var person in people)
         {
             var p = pos[person.Id];
@@ -207,7 +208,7 @@ public partial class MainWindow : Window
                 var chosen = ChoosePerson(people.Where(x => x.Id != person.Id).ToList(), "Выбери родителя");
                 if (chosen == null) return;
                 repo.AddRelationshipManual(chosen.Id, person.Id, "родитель");
-                window.Close();
+                treeWindow?.Close();
                 ShowTree_Click(this, new RoutedEventArgs());
             };
             var addChild = new MenuItem { Header = "Добавить ребёнка…" };
@@ -365,12 +366,12 @@ public partial class MainWindow : Window
         DockPanel.SetDock(toolbar, Dock.Top);
         layout.Children.Add(toolbar);
         layout.Children.Add(scroller);
-        var window = new Window {
+        treeWindow = new Window {
             Title="Семейное древо — масштабирование: Ctrl + колесо мыши или кнопки", Width=1250, Height=820, MinWidth=800, MinHeight=600,
             Owner=this, Background=new SolidColorBrush(Color.FromRgb(248,239,218)),
             Content=layout
         };
-        window.ShowDialog();
+        treeWindow.ShowDialog();
     }
 
     private Person? ChoosePerson(List<Person> people, string title)
