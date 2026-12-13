@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
+using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -47,6 +49,114 @@ public partial class MainWindow : Window
         if (w.ShowDialog() != true || string.IsNullOrWhiteSpace(w.Value)) return;
         repo.AddPerson(Selected.Id, w.Value.Trim());
         PeopleGrid.ItemsSource = repo.GetPeople(Selected.Id);
+    }
+
+
+    private void EditPerson_Click(object s, RoutedEventArgs e)
+    {
+        if (PeopleGrid.SelectedItem is not Person person)
+        {
+            MessageBox.Show("Сначала выберите родственника в списке.", "Карточка родственника",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        EditPerson(person);
+    }
+
+    private void PeopleGrid_MouseDoubleClick(object s, MouseButtonEventArgs e)
+    {
+        if (PeopleGrid.SelectedItem is Person person) EditPerson(person);
+    }
+
+    private void EditPerson(Person person)
+    {
+        var dialog = new Window
+        {
+            Title = "Карточка родственника — " + person.FullName,
+            Width = 760, Height = 760, MinWidth = 620, MinHeight = 600,
+            Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = BrushFrom("#FFF3F0E7"), ResizeMode = ResizeMode.CanResize
+        };
+        var name = Field(person.FullName);
+        var maiden = Field(person.MaidenName);
+        var birth = Field(person.BirthDate);
+        var birthPlace = Field(person.BirthPlace);
+        var death = Field(person.DeathDate);
+        var deathPlace = Field(person.DeathPlace);
+        var photo = Field(person.PhotoPath);
+        var notes = Field(person.Notes, true);
+        var evidence = Field(person.Evidence, true);
+        var photoButton = new Button { Content = "Выбрать фото…", Width = 145, Background = BrushFrom("#FF56745B"), Foreground = Brushes.White, Margin = new Thickness(6) };
+        photoButton.Click += (_, __) =>
+        {
+            var picker = new OpenFileDialog { Title = "Выберите фотографию родственника", Filter = "Изображения|*.png;*.jpg;*.jpeg;*.bmp;*.webp|Все файлы|*.*" };
+            if (picker.ShowDialog(dialog) == true) photo.Text = picker.FileName;
+        };
+        var form = new Grid { Margin = new Thickness(18) };
+        form.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        form.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (int i = 0; i < 9; i++) form.RowDefinitions.Add(new RowDefinition { Height = i >= 7 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+        AddField(form, "ФИО", name, 0, 0);
+        AddField(form, "Девичья фамилия", maiden, 0, 1);
+        AddField(form, "Дата рождения", birth, 1, 0);
+        AddField(form, "Место рождения", birthPlace, 1, 1);
+        AddField(form, "Дата смерти", death, 2, 0);
+        AddField(form, "Место смерти", deathPlace, 2, 1);
+        var photoPanel = new DockPanel { Margin = new Thickness(6, 8, 6, 8) };
+        photoPanel.Children.Add(photo);
+        DockPanel.SetDock(photoButton, Dock.Right); photoPanel.Children.Add(photoButton);
+        AddField(form, "Фотография (путь к файлу)", photoPanel, 3, 0, 2);
+        AddField(form, "Биография и воспоминания", notes, 4, 0, 2);
+        AddField(form, "Источник и достоверность сведений", evidence, 5, 0, 2);
+        var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(18, 0, 18, 16) };
+        var save = new Button { Content = "Сохранить карточку", Width = 175, Background = BrushFrom("#FF476B56"), Foreground = Brushes.White, IsDefault = true };
+        var cancel = new Button { Content = "Отмена", Width = 100, Background = BrushFrom("#FF777777"), Foreground = Brushes.White, IsCancel = true };
+        footer.Children.Add(save); footer.Children.Add(cancel);
+        save.Click += (_, __) =>
+        {
+            if (string.IsNullOrWhiteSpace(name.Text))
+            {
+                MessageBox.Show("Укажите ФИО родственника."); return;
+            }
+            person.FullName = name.Text.Trim();
+            person.MaidenName = NullIfEmpty(maiden.Text);
+            person.BirthDate = NullIfEmpty(birth.Text);
+            person.BirthPlace = NullIfEmpty(birthPlace.Text);
+            person.DeathDate = NullIfEmpty(death.Text);
+            person.DeathPlace = NullIfEmpty(deathPlace.Text);
+            person.PhotoPath = NullIfEmpty(photo.Text);
+            person.Notes = NullIfEmpty(notes.Text);
+            person.Evidence = NullIfEmpty(evidence.Text);
+            repo.UpdatePerson(person);
+            dialog.DialogResult = true;
+        };
+        var root = new DockPanel();
+        DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
+        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = form };
+        root.Children.Add(scroll);
+        dialog.Content = root;
+        if (dialog.ShowDialog() == true)
+        {
+            if (Selected != null) PeopleGrid.ItemsSource = repo.GetPeople(Selected.Id);
+        }
+    }
+
+    private static TextBox Field(string? value, bool multiline = false) => new TextBox
+    {
+        Text = value ?? "", Margin = new Thickness(6, 8, 6, 8), Padding = new Thickness(9),
+        MinHeight = multiline ? 90 : 36, AcceptsReturn = multiline, TextWrapping = TextWrapping.Wrap,
+        VerticalScrollBarVisibility = multiline ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled
+    };
+
+    private static string? NullIfEmpty(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static void AddField(Grid grid, string label, Control input, int row, int column, int span = 1)
+    {
+        var panel = new StackPanel { Margin = new Thickness(2) };
+        panel.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.SemiBold, Foreground = BrushFrom("#FF425B49"), Margin = new Thickness(6, 5, 6, 0) });
+        panel.Children.Add(input);
+        Grid.SetRow(panel, row); Grid.SetColumn(panel, column); Grid.SetColumnSpan(panel, span);
+        grid.Children.Add(panel);
     }
 
     private void Merge_Click(object s, RoutedEventArgs e) => new MergeWindow(repo.GetTrees()) { Owner = this }.ShowDialog();
@@ -202,6 +312,15 @@ public partial class MainWindow : Window
             Canvas.SetLeft(card,p.X); Canvas.SetTop(card,p.Y); canvas.Children.Add(card);
 
             var menu = new ContextMenu();
+            var editCard = new MenuItem { Header = "✎ Изменить карточку…" };
+            editCard.Click += (_, __) =>
+            {
+                EditPerson(person);
+                treeWindow?.Close();
+                ShowTree_Click(this, new RoutedEventArgs());
+            };
+            menu.Items.Add(editCard);
+            menu.Items.Add(new Separator());
             var addParent = new MenuItem { Header = "Добавить родителя…" };
             addParent.Click += (_, __) =>
             {
