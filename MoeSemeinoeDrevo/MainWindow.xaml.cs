@@ -179,7 +179,7 @@ public partial class MainWindow : Window
         var rels = repo.GetRelationships();
         if (people.Count == 0) { MessageBox.Show("В базе пока нет родственников."); return; }
 
-        const double cw = 230, ch = 112, gapX = 42, gapY = 145, left = 80, top = 125;
+        const double cw = 230, ch = 126, gapX = 42, gapY = 145, left = 80, top = 125;
         var byId = people.ToDictionary(p => p.Id);
         var parentLinks = rels.Where(r => r.RelationType == "родитель" && byId.ContainsKey(r.PersonId) && byId.ContainsKey(r.RelatedPersonId)).ToList();
         var spouseLinks = rels.Where(r => r.RelationType == "супруги" && byId.ContainsKey(r.PersonId) && byId.ContainsKey(r.RelatedPersonId)).ToList();
@@ -298,16 +298,42 @@ public partial class MainWindow : Window
             var dates = "Рождение: " + (person.BirthDate ?? "неизвестно");
             if (!string.IsNullOrWhiteSpace(person.DeathDate)) dates += " · Смерть: " + person.DeathDate;
             if (!string.IsNullOrWhiteSpace(person.BirthPlace)) dates += "\n" + person.BirthPlace;
+            var initials = string.Join("", person.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => part.Substring(0, 1).ToUpperInvariant()));
+            var portrait = new Border
+            {
+                Width = 58, Height = 58, CornerRadius = new CornerRadius(29), Background = new SolidColorBrush(Color.FromRgb(177,139,85)),
+                Margin = new Thickness(0,0,10,0), VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock { Text = initials, FontSize = 19, FontWeight = FontWeights.Bold, Foreground = Brushes.White,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+            };
+            if (!string.IsNullOrWhiteSpace(person.PhotoPath) && File.Exists(person.PhotoPath))
+            {
+                try
+                {
+                    var bitmap = new System.Windows.Media.Imaging.BitmapImage();
+                    bitmap.BeginInit(); bitmap.UriSource = new Uri(person.PhotoPath, UriKind.Absolute);
+                    bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad; bitmap.EndInit(); bitmap.Freeze();
+                    portrait.Child = new Image { Source = bitmap, Stretch = Stretch.UniformToFill, Clip = new EllipseGeometry(new Rect(0,0,58,58)) };
+                }
+                catch { }
+            }
+            var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = {
+                new TextBlock { Text=person.FullName, FontSize=13, FontWeight=FontWeights.Bold, Foreground=new SolidColorBrush(Color.FromRgb(76,48,24)), TextWrapping=TextWrapping.Wrap },
+                new TextBlock { Text=dates, FontSize=9, Margin=new Thickness(0,4,0,0), Foreground=Brushes.DimGray, TextWrapping=TextWrapping.Wrap },
+                new TextBlock { Text=person.MaidenName == null ? "" : "Урождённая: "+person.MaidenName, FontSize=9, FontStyle=FontStyles.Italic }
+            }};
+            var cardContent = new Grid();
+            cardContent.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            cardContent.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            Grid.SetColumn(portrait,0); Grid.SetColumn(info,1);
+            cardContent.Children.Add(portrait); cardContent.Children.Add(info);
             var card = new Border {
-                Width=cw, Height=ch, Padding=new Thickness(12), CornerRadius=new CornerRadius(12),
+                Width=cw, Height=ch, Padding=new Thickness(10), CornerRadius=new CornerRadius(14),
                 BorderBrush=new SolidColorBrush(Color.FromRgb(174,132,66)), BorderThickness=new Thickness(2),
-                Background=new SolidColorBrush(Color.FromArgb(242,255,250,232)),
-                Effect=new System.Windows.Media.Effects.DropShadowEffect { BlurRadius=10, ShadowDepth=2, Opacity=.2 },
-                Child=new StackPanel { Children = {
-                    new TextBlock { Text=person.FullName, FontSize=14, FontWeight=FontWeights.Bold, Foreground=new SolidColorBrush(Color.FromRgb(76,48,24)), TextWrapping=TextWrapping.Wrap },
-                    new TextBlock { Text=dates, FontSize=10, Margin=new Thickness(0,5,0,0), Foreground=Brushes.DimGray, TextWrapping=TextWrapping.Wrap },
-                    new TextBlock { Text=person.MaidenName == null ? "" : "Урождённая: "+person.MaidenName, FontSize=10, FontStyle=FontStyles.Italic }
-                }}
+                Background=new SolidColorBrush(Color.FromArgb(246,255,250,232)),
+                Effect=new System.Windows.Media.Effects.DropShadowEffect { BlurRadius=14, ShadowDepth=3, Opacity=.24 },
+                Child=cardContent,
+                ToolTip = string.IsNullOrWhiteSpace(person.Notes) ? person.FullName : person.Notes
             };
             Canvas.SetLeft(card,p.X); Canvas.SetTop(card,p.Y); canvas.Children.Add(card);
 
