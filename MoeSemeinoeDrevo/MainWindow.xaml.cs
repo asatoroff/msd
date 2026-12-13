@@ -128,7 +128,16 @@ public partial class MainWindow : Window
             for (int x = 0; x < ordered[y].Count; x++)
                 pos[ordered[y][x].Id] = new Point(left + x * (cw + gapX), top + y * (ch + gapY));
         }
-        var height = top + ordered.Count * (ch + gapY) + 230;
+        // Сохраняем ручное расположение карточек между запусками.
+        var savedLayout = repo.GetPersonLayout();
+        foreach (var person in people)
+            if (savedLayout.TryGetValue(person.Id, out var saved))
+                pos[person.Id] = new Point(saved.X, saved.Y);
+
+        var maxRight = pos.Values.Count == 0 ? 1100 : pos.Values.Max(p => p.X) + cw + 100;
+        var maxBottom = pos.Values.Count == 0 ? 900 : pos.Values.Max(p => p.Y) + ch + 230;
+        width = Math.Max(width, maxRight);
+        var height = Math.Max(top + ordered.Count * (ch + gapY) + 230, maxBottom);
         var canvas = new Canvas { Width = width, Height = height, Background = new SolidColorBrush(Color.FromRgb(248,239,218)) };
 
         var treeImage = System.IO.Path.Combine(AppContext.BaseDirectory, "drev.jpg");
@@ -140,18 +149,37 @@ public partial class MainWindow : Window
         var note = new TextBlock { Text = "Поколения и линии родства построены по записям SQLite. Отдельно стоящие карточки пока не имеют подтверждённой связи.", FontSize = 12, Foreground = Brushes.SaddleBrown };
         Canvas.SetLeft(note,left); Canvas.SetTop(note,68); canvas.Children.Add(note);
 
-        // Родительские связи — вертикальные линии между поколениями.
+        // Линии связей обновляются при перетаскивании карточек.
+        var parentLines = new List<(Relationship Rel, Polyline Shape)>();
+        var spouseLines = new List<(Relationship Rel, Line Shape)>();
         foreach (var r in parentLinks)
         {
-            if (!pos.TryGetValue(r.PersonId,out var p) || !pos.TryGetValue(r.RelatedPersonId,out var c)) continue;
-            var line = new Polyline { Points = new PointCollection { new Point(p.X+cw/2,p.Y+ch), new Point(p.X+cw/2,p.Y+ch+gapY/2), new Point(c.X+cw/2,c.Y-gapY/2), new Point(c.X+cw/2,c.Y) }, Stroke = new SolidColorBrush(Color.FromRgb(92,117,67)), StrokeThickness = 3 };
+            if (!pos.ContainsKey(r.PersonId) || !pos.ContainsKey(r.RelatedPersonId)) continue;
+            var line = new Polyline { Stroke = new SolidColorBrush(Color.FromRgb(92,117,67)), StrokeThickness = 3, IsHitTestVisible = false };
+            parentLines.Add((r, line));
             canvas.Children.Add(line);
         }
         foreach (var r in spouseLinks)
         {
-            if (!pos.TryGetValue(r.PersonId,out var p) || !pos.TryGetValue(r.RelatedPersonId,out var q)) continue;
-            canvas.Children.Add(new Line { X1=p.X+cw, Y1=p.Y+ch/2, X2=q.X, Y2=q.Y+ch/2, Stroke=new SolidColorBrush(Color.FromRgb(167,91,65)), StrokeThickness=3, StrokeDashArray=new DoubleCollection { 3,2 } });
+            if (!pos.ContainsKey(r.PersonId) || !pos.ContainsKey(r.RelatedPersonId)) continue;
+            var line = new Line { Stroke=new SolidColorBrush(Color.FromRgb(167,91,65)), StrokeThickness=3, StrokeDashArray=new DoubleCollection { 3,2 }, IsHitTestVisible = false };
+            spouseLines.Add((r, line));
+            canvas.Children.Add(line);
         }
+        void RefreshLines()
+        {
+            foreach (var item in parentLines)
+            {
+                var p = pos[item.Rel.PersonId]; var child = pos[item.Rel.RelatedPersonId];
+                item.Shape.Points = new PointCollection { new Point(p.X+cw/2,p.Y+ch), new Point(p.X+cw/2,p.Y+ch+gapY/2), new Point(child.X+cw/2,child.Y-gapY/2), new Point(child.X+cw/2,child.Y) };
+            }
+            foreach (var item in spouseLines)
+            {
+                var p = pos[item.Rel.PersonId]; var q = pos[item.Rel.RelatedPersonId];
+                item.Shape.X1=p.X+cw; item.Shape.Y1=p.Y+ch/2; item.Shape.X2=q.X; item.Shape.Y2=q.Y+ch/2;
+            }
+        }
+        RefreshLines();
 
         foreach (var person in people)
         {
@@ -171,6 +199,40 @@ public partial class MainWindow : Window
                 }}
             };
             Canvas.SetLeft(card,p.X); Canvas.SetTop(card,p.Y); canvas.Children.Add(card);
+
+            // Перетаскивание карточки меняет координаты человека и сразу сохраняет их в SQLite.
+            Point dragStart = new();
+            Point original = new();
+            bool dragging = false;
+            card.Cursor = Cursors.SizeAll;
+            card.MouseLeftButtonDown += (_, e) =>
+            {
+                dragging = true;
+                dragStart = e.GetPosition(canvas);
+                original = pos[person.Id];
+                card.CaptureMouse();
+                e.Handled = true;
+            };
+            card.MouseMove += (_, e) =>
+            {
+                if (!dragging || e.LeftButton != MouseButtonState.Pressed) return;
+                var current = e.GetPosition(canvas);
+                var next = new Point(Math.Max(0, original.X + current.X - dragStart.X), Math.Max(0, original.Y + current.Y - dragStart.Y));
+                pos[person.Id] = next;
+                Canvas.SetLeft(card, next.X); Canvas.SetTop(card, next.Y);
+                RefreshLines();
+            };
+            card.MouseLeftButtonUp += (_, e) =>
+            {
+                if (!dragging) return;
+                dragging = false;
+                card.ReleaseMouseCapture();
+                var final = pos[person.Id];
+                repo.SavePersonPosition(person.Id, final.X, final.Y);
+                canvas.Width = Math.Max(canvas.Width, final.X + cw + 100);
+                canvas.Height = Math.Max(canvas.Height, final.Y + ch + 230);
+                e.Handled = true;
+            };
         }
 
         var coatPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Герб с воющим волком и горами.png");
@@ -207,7 +269,7 @@ public partial class MainWindow : Window
         toolbar.Children.Add(new TextBlock { Text = "Масштаб:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12,0,6,0) });
         toolbar.Children.Add(zoomSlider);
         toolbar.Children.Add(zoomText);
-        var scroller = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = canvas };
+        var scroller = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, PanningMode = PanningMode.Both, Content = canvas };
         scroller.PreviewMouseWheel += (_, e) =>
         {
             if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
