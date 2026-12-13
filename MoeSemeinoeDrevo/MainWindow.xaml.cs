@@ -270,6 +270,36 @@ public partial class MainWindow : Window
         toolbar.Children.Add(zoomSlider);
         toolbar.Children.Add(zoomText);
         var scroller = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, PanningMode = PanningMode.Both, Content = canvas };
+        // Перемещение всего полотна средней кнопкой мыши.
+        Point panOrigin = new();
+        double horizontalOrigin = 0, verticalOrigin = 0;
+        bool panning = false;
+        scroller.PreviewMouseDown += (_, e) =>
+        {
+            if (e.MiddleButton != MouseButtonState.Pressed) return;
+            panning = true;
+            panOrigin = e.GetPosition(scroller);
+            horizontalOrigin = scroller.HorizontalOffset;
+            verticalOrigin = scroller.VerticalOffset;
+            scroller.CaptureMouse();
+            scroller.Cursor = Cursors.SizeAll;
+            e.Handled = true;
+        };
+        scroller.PreviewMouseMove += (_, e) =>
+        {
+            if (!panning || e.MiddleButton != MouseButtonState.Pressed) return;
+            var current = e.GetPosition(scroller);
+            scroller.ScrollToHorizontalOffset(horizontalOrigin + panOrigin.X - current.X);
+            scroller.ScrollToVerticalOffset(verticalOrigin + panOrigin.Y - current.Y);
+        };
+        scroller.PreviewMouseUp += (_, e) =>
+        {
+            if (!panning) return;
+            panning = false;
+            scroller.ReleaseMouseCapture();
+            scroller.Cursor = Cursors.Arrow;
+            e.Handled = true;
+        };
         scroller.PreviewMouseWheel += (_, e) =>
         {
             if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
