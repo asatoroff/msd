@@ -23,7 +23,7 @@ public sealed class FamilyRepository
 CREATE TABLE IF NOT EXISTS People(
  Id INTEGER PRIMARY KEY AUTOINCREMENT, TreeId INTEGER NOT NULL, FullName TEXT NOT NULL,
  BirthDate TEXT, BirthPlace TEXT, MaidenName TEXT, DeathDate TEXT, DeathPlace TEXT,
- Notes TEXT, Evidence TEXT, ImportKey TEXT,
+ Notes TEXT, Evidence TEXT, ImportKey TEXT, PhotoPath TEXT,
  FOREIGN KEY(TreeId) REFERENCES Trees(Id));
 CREATE TABLE IF NOT EXISTS Relationships(
  Id INTEGER PRIMARY KEY AUTOINCREMENT, PersonId INTEGER NOT NULL, RelatedPersonId INTEGER NOT NULL,
@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS PersonLayout(PersonId INTEGER PRIMARY KEY, X REAL NOT
         EnsureColumn(c, "People", "Notes", "TEXT");
         EnsureColumn(c, "People", "Evidence", "TEXT");
         EnsureColumn(c, "People", "ImportKey", "TEXT");
+        EnsureColumn(c, "People", "PhotoPath", "TEXT");
         q.CommandText = "CREATE UNIQUE INDEX IF NOT EXISTS IX_People_ImportKey ON People(ImportKey)";
         q.ExecuteNonQuery();
         q.CommandText = "SELECT COUNT(*) FROM Trees";
@@ -206,7 +207,7 @@ WHERE NOT EXISTS(SELECT 1 FROM Relationships WHERE PersonId=$p AND RelatedPerson
     {
         using var c = new SqliteConnection(cs); c.Open();
         using var q = c.CreateCommand();
-        q.CommandText = @"SELECT Id,TreeId,FullName,BirthDate,BirthPlace,MaidenName,DeathDate,DeathPlace,Notes,Evidence
+        q.CommandText = @"SELECT Id,TreeId,FullName,BirthDate,BirthPlace,MaidenName,DeathDate,DeathPlace,Notes,Evidence,PhotoPath
 FROM People WHERE TreeId=$id ORDER BY FullName";
         q.Parameters.AddWithValue("$id", treeId);
         using var r = q.ExecuteReader(); var result = new List<Person>();
@@ -220,7 +221,8 @@ FROM People WHERE TreeId=$id ORDER BY FullName";
                 DeathDate = r.IsDBNull(6) ? null : r.GetString(6),
                 DeathPlace = r.IsDBNull(7) ? null : r.GetString(7),
                 Notes = r.IsDBNull(8) ? null : r.GetString(8),
-                Evidence = r.IsDBNull(9) ? null : r.GetString(9)
+                Evidence = r.IsDBNull(9) ? null : r.GetString(9),
+                PhotoPath = r.IsDBNull(10) ? null : r.GetString(10)
             });
         return result;
     }
@@ -229,7 +231,7 @@ FROM People WHERE TreeId=$id ORDER BY FullName";
     {
         using var c = new SqliteConnection(cs); c.Open();
         using var q = c.CreateCommand();
-        q.CommandText = "SELECT Id,TreeId,FullName,BirthDate,BirthPlace,MaidenName,DeathDate,DeathPlace,Notes,Evidence FROM People ORDER BY TreeId,FullName";
+        q.CommandText = "SELECT Id,TreeId,FullName,BirthDate,BirthPlace,MaidenName,DeathDate,DeathPlace,Notes,Evidence,PhotoPath FROM People ORDER BY TreeId,FullName";
         using var r = q.ExecuteReader(); var result = new List<Person>();
         while (r.Read())
             result.Add(new()
@@ -318,6 +320,26 @@ SELECT $p,$r,'супруги' WHERE NOT EXISTS(
         using var q = c.CreateCommand();
         q.CommandText = "DELETE FROM Relationships WHERE Id=$id";
         q.Parameters.AddWithValue("$id", relationshipId);
+        q.ExecuteNonQuery();
+    }
+
+    public void UpdatePerson(Person person)
+    {
+        using var c = new SqliteConnection(cs); c.Open();
+        using var q = c.CreateCommand();
+        q.CommandText = @"UPDATE People SET FullName=$name,BirthDate=$birth,BirthPlace=$birthPlace,
+MaidenName=$maiden,DeathDate=$death,DeathPlace=$deathPlace,Notes=$notes,Evidence=$evidence,PhotoPath=$photo
+WHERE Id=$id";
+        q.Parameters.AddWithValue("$id", person.Id);
+        q.Parameters.AddWithValue("$name", person.FullName);
+        q.Parameters.AddWithValue("$birth", (object?)person.BirthDate ?? DBNull.Value);
+        q.Parameters.AddWithValue("$birthPlace", (object?)person.BirthPlace ?? DBNull.Value);
+        q.Parameters.AddWithValue("$maiden", (object?)person.MaidenName ?? DBNull.Value);
+        q.Parameters.AddWithValue("$death", (object?)person.DeathDate ?? DBNull.Value);
+        q.Parameters.AddWithValue("$deathPlace", (object?)person.DeathPlace ?? DBNull.Value);
+        q.Parameters.AddWithValue("$notes", (object?)person.Notes ?? DBNull.Value);
+        q.Parameters.AddWithValue("$evidence", (object?)person.Evidence ?? DBNull.Value);
+        q.Parameters.AddWithValue("$photo", (object?)person.PhotoPath ?? DBNull.Value);
         q.ExecuteNonQuery();
     }
 
