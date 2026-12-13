@@ -1,4 +1,9 @@
-using Microsoft.Data.Sqlite; using MoeSemeinoeDrevo.Models; namespace MoeSemeinoeDrevo.Data;
+using System.IO;
+using System;
+using System.Collections.Generic;
+using Microsoft.Data.Sqlite;
+using MoeSemeinoeDrevo.Models;
+namespace MoeSemeinoeDrevo.Data;
 public sealed class FamilyRepository {
  readonly string cs;
  public FamilyRepository(){var dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MoeSemeinoeDrevo");Directory.CreateDirectory(dir);cs=new SqliteConnectionStringBuilder{DataSource=Path.Combine(dir,"family.db")}.ToString();using var c=new SqliteConnection(cs);c.Open();using var q=c.CreateCommand();q.CommandText="CREATE TABLE IF NOT EXISTS Trees(Id INTEGER PRIMARY KEY AUTOINCREMENT,Name TEXT NOT NULL); CREATE TABLE IF NOT EXISTS People(Id INTEGER PRIMARY KEY AUTOINCREMENT,TreeId INTEGER NOT NULL,FullName TEXT NOT NULL,BirthDate TEXT,BirthPlace TEXT,FOREIGN KEY(TreeId) REFERENCES Trees(Id));";q.ExecuteNonQuery();q.CommandText="SELECT COUNT(*) FROM Trees";if((long)q.ExecuteScalar()! == 0){q.CommandText="INSERT INTO Trees(Name) VALUES('Синюшкины'),('Поповы'),('Родичевы')";q.ExecuteNonQuery();}}
